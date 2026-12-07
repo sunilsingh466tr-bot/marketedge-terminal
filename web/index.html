@@ -826,15 +826,109 @@
     /* RESULTS & RADAR GRIDS */
     .results-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+      grid-template-columns: repeat(auto-fill, minmax(430px, 1fr));
       gap: 16px;
+    }
+    @media (max-width: 600px) {
+      .results-grid { grid-template-columns: 1fr; }
     }
     .result-card {
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: 10px;
       padding: 16px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      transition: border-color 0.2s, box-shadow 0.2s;
     }
+    .result-card:hover {
+      border-color: var(--cyan-rs);
+      box-shadow: 0 4px 12px rgba(0,0,0,0.06);
+    }
+    .result-conclusion-box {
+      background: var(--card);
+      border-left: 3px solid var(--cyan-rs);
+      border-radius: 6px;
+      padding: 9px 11px;
+      margin: 8px 0;
+      font-size: 11.5px;
+      line-height: 1.5;
+      color: var(--text-primary);
+    }
+    .guidance-pills-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin: 6px 0 8px 0;
+      font-family: var(--font-mono);
+      font-size: 10px;
+    }
+    .guidance-pill {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      padding: 3px 7px;
+      color: var(--text-secondary);
+      font-weight: 600;
+    }
+    .catalyst-box {
+      margin: 6px 0 10px 0;
+      padding-top: 8px;
+      border-top: 1px dashed var(--border);
+    }
+    .catalyst-box-title {
+      font-size: 10px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+      color: var(--text-secondary);
+      margin-bottom: 6px;
+      font-family: var(--font-mono);
+    }
+    .catalyst-item {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      padding: 6px 8px;
+      margin-bottom: 5px;
+      background: var(--card);
+      border: 1px solid var(--border-subtle);
+      border-radius: 6px;
+    }
+    .catalyst-link {
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--text-primary);
+      text-decoration: none;
+      line-height: 1.38;
+    }
+    .catalyst-link:hover {
+      color: var(--cyan-rs);
+      text-decoration: underline;
+    }
+    .catalyst-meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      font-size: 9.5px;
+      font-family: var(--font-mono);
+      color: var(--text-tertiary);
+    }
+    .catalyst-tag {
+      padding: 1px 6px;
+      border-radius: 4px;
+      font-weight: 700;
+      font-size: 9px;
+      text-transform: uppercase;
+    }
+    .catalyst-tag.guidance { background: var(--cyan-rs-bg); color: var(--cyan-rs); }
+    .catalyst-tag.mgmt { background: var(--purple-bg); color: var(--purple); }
+    .catalyst-tag.trigger { background: var(--amber-bg); color: var(--amber); }
+    .catalyst-tag.earnings { background: var(--green-bg); color: var(--green); }
+    .catalyst-tag.street { background: var(--surface); color: var(--text-secondary); border: 1px solid var(--border); }
 
     /* MODAL DOSSIER & CANVAS */
     .modal-overlay {
@@ -1377,17 +1471,22 @@
     <!-- TAB 3: PUBLISHED RESULTS -->
     <section id="tab-results" class="tab-content">
       <div class="screener-controls">
-        <div class="search-row">
+        <div class="search-row" style="align-items: flex-start;">
           <div>
-            <h3 style="font-size: 15px; font-weight: 800; text-transform: uppercase;">Published Quarterly Financials</h3>
-            <p style="font-size: 12px; color: var(--text-secondary); margin-top: 2px;">Reported Revenue & Net Profit (PAT), YoY/QoQ Growth & Latest Session Reaction</p>
+            <h3 style="font-size: 15px; font-weight: 800; text-transform: uppercase;">Published Quarterly Financials & Management Outlook</h3>
+            <p style="font-size: 12px; color: var(--text-secondary); margin-top: 2px;">Latest Quarter Revenue, PAT & EPS Beat/Miss • Forward Street Projections • Attributed Management Commentary & Price Triggers</p>
             <div class="panel-provenance" id="results-provenance">As of -- • Source: --</div>
           </div>
-          <div class="chip-row" id="verdict-filter-chips">
-            <div class="chip active" onclick="filterResults('ALL', this)" id="results-chip-all">All Results (0)</div>
-            <div class="chip" onclick="filterResults('STRONG_BEAT', this)">⚡ PAT YoY ≥ 20%</div>
-            <div class="chip" onclick="filterResults('IN_LINE', this)">✅ Positive / Flat</div>
-            <div class="chip" onclick="filterResults('WEAK_MISS', this)">⚠️ PAT YoY &lt; 0%</div>
+          <div style="display: flex; flex-direction: column; gap: 8px; align-items: flex-end; flex: 1; min-width: 260px;">
+            <input type="text" id="results-search" class="screener-input" style="max-width: 340px;"
+                   placeholder="Search Results by Symbol, Company or Sector..."
+                   oninput="renderResults()">
+            <div class="chip-row" id="verdict-filter-chips">
+              <div class="chip active" onclick="filterResults('ALL', this)" id="results-chip-all">All Results (0)</div>
+              <div class="chip" onclick="filterResults('STRONG_BEAT', this)">⚡ Strong Beat / PAT ≥ 20%</div>
+              <div class="chip" onclick="filterResults('IN_LINE', this)">✅ In-Line / Positive</div>
+              <div class="chip" onclick="filterResults('WEAK_MISS', this)">⚠️ Weak / PAT &lt; 0%</div>
+            </div>
           </div>
         </div>
       </div>
@@ -1401,10 +1500,10 @@
         <div class="panel-header">
           <div>
             <div class="panel-title">Upcoming Corporate Results Calendar</div>
-            <div class="panel-subtitle">Board meeting & financial results dates filed with NSE</div>
+            <div class="panel-subtitle">Upcoming quarterly earnings dates, confirmed/estimated schedules & Street consensus estimates</div>
             <div class="panel-provenance" id="radar-provenance">As of -- • Source: --</div>
           </div>
-          <span style="font-size: 11px; font-weight: 700; color: var(--cyan-rs);">EXCHANGE FILING DIARY</span>
+          <span style="font-size: 11px; font-weight: 700; color: var(--cyan-rs);" id="radar-count-badge">EARNINGS DIARY</span>
         </div>
         <div id="earnings-list"></div>
       </div>
@@ -1475,6 +1574,7 @@
     let INDICES = [];
     let FII_DII = null;
     let BREADTH = null;
+    let BREADTH_EOD = null;
     let BULLETS = [];
     let RESULTS = [];
     let EARNINGS_RADAR = [];
@@ -1670,16 +1770,19 @@
         STOCKS = data.stocks;
         INDICES = data.indices;
         FII_DII = data.fiiDii || null;
-        BREADTH = data.breadth || null;
+        BREADTH = data.breadth ? { ...data.breadth } : null;
+        BREADTH_EOD = data.breadth ? { ...data.breadth } : null;
         BULLETS = data.bullets || [];
         RESULTS = data.results?.items || [];
         EARNINGS_RADAR = data.earningsRadar?.items || [];
 
-        // Snapshot EOD baselines on every stock & index so switching back to EOD after 15:30 IST is exact
+        // Snapshot EOD baselines on every stock, index & result so switching back to EOD after 15:30 IST is exact
         INDICES.forEach(idx => {
           idx.eodPrice = idx.price;
           idx.eodChg = idx.chg;
           idx.eodChgPct = idx.chgPct;
+          idx.eodAsOf = idx.asOf;
+          idx.eodSource = idx.source;
           idx.isLive = false;
         });
         STOCKS.forEach(s => {
@@ -1690,6 +1793,12 @@
             ? Number((s.price / (1 - s.dist52Pct / 100)).toFixed(2))
             : null;
           s.isLive = false;
+        });
+        RESULTS.forEach(r => {
+          r.eodLatestPrice = r.latestPrice;
+          r.eodChgPct = r.chgPct;
+          r.eodImpliedUpsidePct = r.guidance?.impliedUpsidePct ?? null;
+          r.isLive = false;
         });
 
         // Strict frontend trading-day staleness check: red banner if file date is older than last trading day
@@ -1723,6 +1832,7 @@
         renderResults();
         renderEarnings();
         renderIndices();
+        renderTheses();
 
         // Start or stop 20-30s live intraday Worker overlay depending on 9:15-15:30 IST weekday market hours
         initOrUpdateLiveOverlay(true);
@@ -1853,7 +1963,10 @@
 
       const headerDateEl = document.getElementById("header-date");
       if (headerDateEl) {
-        headerDateEl.innerText = `Universe: ${nStocks.toLocaleString('en-IN')} stocks (market cap >= Rs 1,000 Cr, liquid) | ${mMatch.toLocaleString('en-IN')} match | As of ${asOfStr}`;
+        const dateSuffix = (isLiveOverlayActive && liveLastIST)
+          ? `Live (delayed) • ${liveLastIST} (Base EOD: ${m.sessionDate || '--'})`
+          : `As of ${asOfStr}`;
+        headerDateEl.innerText = `Universe: ${nStocks.toLocaleString('en-IN')} stocks (market cap >= Rs 1,000 Cr, liquid) | ${mMatch.toLocaleString('en-IN')} match | ${dateSuffix}`;
       }
 
       const failedSymbols = Array.isArray(m.failedSymbols) ? m.failedSymbols : [];
@@ -1990,6 +2103,8 @@
           if (idx.eodPrice != null) idx.price = idx.eodPrice;
           idx.chg = idx.eodChg;
           idx.chgPct = idx.eodChgPct;
+          if (idx.eodAsOf) idx.asOf = idx.eodAsOf;
+          if (idx.eodSource) idx.source = idx.eodSource;
           idx.isLive = false;
         });
         STOCKS.forEach(s => {
@@ -1998,11 +2113,23 @@
           if (s.eodDist52Pct != null) s.dist52Pct = s.eodDist52Pct;
           s.isLive = false;
         });
+        RESULTS.forEach(r => {
+          if (r.eodLatestPrice != null) r.latestPrice = r.eodLatestPrice;
+          if (r.eodChgPct != null) r.chgPct = r.eodChgPct;
+          if (r.guidance && r.eodImpliedUpsidePct != null) r.guidance.impliedUpsidePct = r.eodImpliedUpsidePct;
+          r.isLive = false;
+        });
+        if (BREADTH_EOD) {
+          BREADTH = { ...BREADTH_EOD };
+        }
         isLiveOverlayActive = false;
         liveLastIST = '';
         renderHeaderTickers();
+        renderBreadth();
         renderIndices();
         renderScreener();
+        renderResults();
+        renderTheses();
         updateAllProvenance();
       } else {
         const pill = document.getElementById("eod-status-pill");
@@ -2101,7 +2228,9 @@
         const updatedCount = Object.keys(mergedQuotes).length;
         if (updatedCount === 0) return;
 
-        // Overlay onto INDICES (header ticker + Indices Matrix)
+        const liveIso = latestEpoch > 0 ? new Date(latestEpoch * 1000).toISOString() : new Date().toISOString();
+
+        // Overlay onto INDICES (header ticker + Indices Matrix, including fresh As Of timestamp)
         INDICES.forEach(idx => {
           const q = mergedQuotes[(idx.yahooSymbol || '').toUpperCase()];
           if (!q || q.price == null) return;
@@ -2110,33 +2239,73 @@
           if (q.chgPct != null) idx.chgPct = q.chgPct;
           if (q.high52 != null) idx.high52 = q.high52;
           if (q.low52 != null) idx.low52 = q.low52;
+          idx.asOf = q.time ? new Date(q.time * 1000).toISOString() : liveIso;
+          idx.source = 'Yahoo Finance Live (delayed) via Worker';
           idx.isLive = true;
         });
 
-        // Overlay onto STOCKS (screener table + cards)
+        // Overlay onto STOCKS (screener table + cards) and compute live Market Breadth
+        let liveAdv = 0, liveDec = 0, liveUnc = 0;
         STOCKS.forEach(s => {
           const ySym = (s.yahooSymbol || `${s.symbol}.NS`).toUpperCase();
           const q = mergedQuotes[ySym];
-          if (!q || q.price == null) return;
-          s.price = q.price;
-          if (q.chgPct != null) s.chgPct = q.chgPct;
-          const h52 = q.high52 || s.inferredHigh52;
-          if (h52 && h52 > 0) {
-            const effectiveH52 = Math.max(h52, q.price);
-            s.dist52Pct = Number((((effectiveH52 - q.price) / effectiveH52) * 100).toFixed(2));
+          if (q && q.price != null) {
+            s.price = q.price;
+            if (q.chgPct != null) s.chgPct = q.chgPct;
+            const h52 = q.high52 || s.inferredHigh52;
+            if (h52 && h52 > 0) {
+              const effectiveH52 = Math.max(h52, q.price);
+              s.dist52Pct = Number((((effectiveH52 - q.price) / effectiveH52) * 100).toFixed(2));
+            }
+            s.isLive = true;
           }
-          s.isLive = true;
+          if ((s.chgPct ?? 0) > 0) liveAdv++;
+          else if ((s.chgPct ?? 0) < 0) liveDec++;
+          else liveUnc++;
         });
 
-        const { hours, minutes } = getISTComponents(latestEpoch > 0 ? new Date(latestEpoch * 1000) : new Date());
+        const liveTotal = liveAdv + liveDec + liveUnc;
+        if (liveTotal > 0) {
+          BREADTH = {
+            available: true,
+            mode: 'universe_live',
+            asOf: formatISTDateTime(liveIso),
+            source: `Live Intraday Breadth (${liveTotal.toLocaleString('en-IN')} NSE Liquid Equities via Worker)`,
+            advances: liveAdv,
+            declines: liveDec,
+            unchanged: liveUnc,
+            total: liveTotal,
+            advancesPct: Number(((liveAdv / liveTotal) * 100).toFixed(1)),
+            declinesPct: Number(((liveDec / liveTotal) * 100).toFixed(1)),
+            unchangedPct: Number(((liveUnc / liveTotal) * 100).toFixed(1))
+          };
+        }
+
+        // Overlay live prices onto Published Results cards & recalculate implied upside to target
+        RESULTS.forEach(r => {
+          const ySym = (r.yahooSymbol || `${r.symbol}.NS`).toUpperCase();
+          const q = mergedQuotes[ySym];
+          if (!q || q.price == null) return;
+          r.latestPrice = q.price;
+          if (q.chgPct != null) r.chgPct = q.chgPct;
+          if (r.guidance && r.guidance.targetMean != null && q.price > 0) {
+            r.guidance.impliedUpsidePct = Number((((r.guidance.targetMean - q.price) / q.price) * 100).toFixed(1));
+          }
+          r.isLive = true;
+        });
+
+        const { hours, minutes } = getISTComponents(new Date(liveIso));
         liveLastIST = latestEpoch > 0
           ? `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')} IST`
           : (fallbackIST || `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')} IST`);
         isLiveOverlayActive = true;
 
         renderHeaderTickers();
+        renderBreadth();
         renderIndices();
         renderScreener();
+        renderResults();
+        renderTheses();
         updateAllProvenance();
 
         // If a stock dossier modal is open, refresh its header price & chgPct cleanly
@@ -2837,8 +3006,17 @@
     }
 
     // -------------------------------------------------------------
-    // PUBLISHED RESULTS (QUARTERLY FINANCIALS)
+    // PUBLISHED RESULTS (QUARTERLY FINANCIALS + GUIDANCE & CATALYSTS)
     // -------------------------------------------------------------
+    function getCatalystTagClass(tag) {
+      const t = String(tag || '').toLowerCase();
+      if (t.includes('guidance')) return 'guidance';
+      if (t.includes('management')) return 'mgmt';
+      if (t.includes('trigger') || t.includes('catalyst')) return 'trigger';
+      if (t.includes('earnings')) return 'earnings';
+      return 'street';
+    }
+
     function renderResults() {
       const grid = document.getElementById("results-cards-grid");
       const chipAll = document.getElementById("results-chip-all");
@@ -2850,37 +3028,119 @@
         return;
       }
 
-      const filtered = RESULTS.filter(r => currentResultFilter === 'ALL' || r.verdict === currentResultFilter);
-      grid.innerHTML = filtered.map(r => `
-        <div class="result-card" style="cursor: pointer;" onclick="openStockModal('${escapeHtml(r.symbol)}')">
-          <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 8px; gap: 8px;">
-            <div>
-              <span style="font-family: var(--font-mono); font-weight: 800; font-size: 15px; color: var(--cyan-rs);">${escapeHtml(r.symbol)}</span>
-              <span style="font-size: 12px; font-weight: 600; margin-left: 6px;">${escapeHtml(r.name)}</span>
-              <div style="font-size: 11px; color: var(--text-secondary);">${escapeHtml(r.sector)} • Period End: ${escapeHtml(r.periodEnd)}</div>
-            </div>
-            <span style="font-size: 11px; font-weight: 800; font-family: var(--font-mono); color: ${r.verdict === 'STRONG_BEAT' ? 'var(--green)' : r.verdict === 'WEAK_MISS' ? 'var(--red)' : 'var(--cyan-rs)'};">
-              ${r.verdict === 'STRONG_BEAT' ? '⚡ PAT YoY ≥ 20%' : r.verdict === 'WEAK_MISS' ? '⚠️ PAT YoY < 0%' : '✅ POSITIVE / FLAT'}
-            </span>
-          </div>
+      const q = (document.getElementById("results-search")?.value || "").trim().toLowerCase();
+      const filtered = RESULTS.filter(r => {
+        if (currentResultFilter !== 'ALL' && r.verdict !== currentResultFilter) return false;
+        if (q) {
+          const hit = (r.symbol || '').toLowerCase().includes(q) ||
+                      (r.name || '').toLowerCase().includes(q) ||
+                      (r.sector || '').toLowerCase().includes(q);
+          if (!hit) return false;
+        }
+        return true;
+      });
 
-          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 10px 0; background: var(--card); padding: 8px 10px; border-radius: 6px; font-family: var(--font-mono); font-size: 11px;">
-            <div>
-              <span style="color: var(--text-secondary); font-size: 10px; display: block;">Revenue (${r.revCr != null ? '₹' + fmtNum(r.revCr, 1) + ' Cr' : '--'})</span>
-              <span class="${(r.revYoyPct ?? 0) >= 0 ? 'up' : 'down'}">YoY: ${fmtSigned(r.revYoyPct, 1, '%')}</span> • QoQ: ${fmtSigned(r.revQoqPct, 1, '%')}
-            </div>
-            <div>
-              <span style="color: var(--text-secondary); font-size: 10px; display: block;">Net Profit (${r.patCr != null ? '₹' + fmtNum(r.patCr, 1) + ' Cr' : '--'})</span>
-              <span class="${(r.patYoyPct ?? 0) >= 0 ? 'up' : 'down'}">YoY: ${fmtSigned(r.patYoyPct, 1, '%')}</span> • QoQ: ${fmtSigned(r.patQoqPct, 1, '%')}
-            </div>
-          </div>
+      if (filtered.length === 0) {
+        grid.innerHTML = `<div style="grid-column: 1 / -1; padding: 24px; color: var(--text-secondary); text-align: center;">No quarterly results match your current filter.</div>`;
+        return;
+      }
 
-          <div style="display: flex; justify-content: space-between; font-size: 10px; color: var(--text-tertiary); font-family: var(--font-mono); border-top: 1px solid var(--border-subtle); padding-top: 6px; flex-wrap: wrap; gap: 4px;">
-            <span>EOD Close: ₹${fmtNum(r.latestPrice, 2)} (<strong class="${r.chgPct >= 0 ? 'up' : 'down'}">${fmtSigned(r.chgPct, 2, '%')}</strong>)</span>
-            <span>As of ${escapeHtml(r.asOf)} • Source: ${escapeHtml(r.source)}</span>
+      grid.innerHTML = filtered.map(r => {
+        const g = r.guidance || {};
+        const guidancePills = [];
+        if (g.nextQtrEpsGrowthPct != null) {
+          guidancePills.push(`<span class="guidance-pill">Next-Qtr EPS: <strong class="${g.nextQtrEpsGrowthPct >= 0 ? 'up' : 'down'}">${fmtSigned(g.nextQtrEpsGrowthPct, 1, '%')}</strong></span>`);
+        }
+        if (g.nextQtrRevGrowthPct != null) {
+          guidancePills.push(`<span class="guidance-pill">Next-Qtr Rev: <strong class="${g.nextQtrRevGrowthPct >= 0 ? 'up' : 'down'}">${fmtSigned(g.nextQtrRevGrowthPct, 1, '%')}</strong></span>`);
+        }
+        if (g.fyEpsGrowthPct != null) {
+          guidancePills.push(`<span class="guidance-pill">FY EPS Est: <strong class="${g.fyEpsGrowthPct >= 0 ? 'up' : 'down'}">${fmtSigned(g.fyEpsGrowthPct, 1, '%')}</strong></span>`);
+        }
+        if (g.nextFyEpsGrowthPct != null) {
+          guidancePills.push(`<span class="guidance-pill">Next-FY EPS: <strong class="${g.nextFyEpsGrowthPct >= 0 ? 'up' : 'down'}">${fmtSigned(g.nextFyEpsGrowthPct, 1, '%')}</strong></span>`);
+        }
+        if (g.targetMean != null) {
+          const upsideStr = g.impliedUpsidePct != null ? ` (<strong class="${g.impliedUpsidePct >= 0 ? 'up' : 'down'}">${fmtSigned(g.impliedUpsidePct, 1, '%')}</strong>)` : '';
+          const ratingStr = g.recommendation ? ` • ${escapeHtml(g.recommendation)}` : '';
+          guidancePills.push(`<span class="guidance-pill">Target: <strong>₹${g.targetMean.toLocaleString('en-IN')}</strong>${upsideStr}${ratingStr}</span>`);
+        }
+
+        const highlights = Array.isArray(r.managementHighlights) ? r.managementHighlights : [];
+        const catalystsHtml = highlights.length > 0
+          ? highlights.map(h => `
+              <div class="catalyst-item" onclick="event.stopPropagation()">
+                <a class="catalyst-link" href="${escapeHtml(h.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(h.headline)} ↗</a>
+                <div class="catalyst-meta">
+                  <span class="catalyst-tag ${getCatalystTagClass(h.tag)}">${escapeHtml(h.tag || 'Update')}</span>
+                  <span>${escapeHtml(h.publisher || 'News')} • ${escapeHtml(h.date || '')}</span>
+                </div>
+              </div>
+            `).join('')
+          : `<div style="font-size: 11px; color: var(--text-tertiary); font-style: italic;">No recent management guidance or catalyst headlines found.</div>`;
+
+        const verdictColor = r.verdict === 'STRONG_BEAT' ? 'var(--green)' : r.verdict === 'WEAK_MISS' ? 'var(--red)' : 'var(--cyan-rs)';
+        const verdictLabel = r.verdict === 'STRONG_BEAT' ? '⚡ STRONG BEAT' : r.verdict === 'WEAK_MISS' ? '⚠️ WEAK / MISS' : '✅ IN-LINE / POSITIVE';
+
+        return `
+          <div class="result-card" style="cursor: pointer;" onclick="openStockModal('${escapeHtml(r.symbol)}')">
+            <div>
+              <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 8px; gap: 8px;">
+                <div>
+                  <span style="font-family: var(--font-mono); font-weight: 800; font-size: 16px; color: var(--cyan-rs);">${escapeHtml(r.symbol)}</span>
+                  <span style="font-size: 12px; font-weight: 600; margin-left: 6px;">${escapeHtml(r.name)}</span>
+                  <div style="font-size: 11px; color: var(--text-secondary); margin-top: 2px;">${escapeHtml(r.sector)} • Quarter Ended: <strong>${escapeHtml(r.periodEnd)}</strong></div>
+                </div>
+                <span style="font-size: 10.5px; font-weight: 800; font-family: var(--font-mono); white-space: nowrap; color: ${verdictColor};">
+                  ${verdictLabel}
+                </span>
+              </div>
+
+              <!-- REPORTED FINANCIALS + EPS BEAT/MISS -->
+              <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 8px 0; background: var(--card); padding: 8px 10px; border-radius: 6px; font-family: var(--font-mono); font-size: 11px;">
+                <div>
+                  <span style="color: var(--text-secondary); font-size: 10px; display: block;">Revenue (${escapeHtml(r.revDisplay || (r.revCr != null ? '₹' + fmtNum(r.revCr, 0) + ' Cr' : '--'))})</span>
+                  <span class="${(r.revYoyPct ?? 0) >= 0 ? 'up' : 'down'}" style="font-weight:700;">YoY ${fmtSigned(r.revYoyPct, 1, '%')}</span>
+                  <div style="font-size: 10px; color: var(--text-tertiary);">QoQ ${fmtSigned(r.revQoqPct, 1, '%')}</div>
+                </div>
+                <div>
+                  <span style="color: var(--text-secondary); font-size: 10px; display: block;">PAT (${escapeHtml(r.patDisplay || (r.patCr != null ? '₹' + fmtNum(r.patCr, 0) + ' Cr' : '--'))})</span>
+                  <span class="${(r.patYoyPct ?? 0) >= 0 ? 'up' : 'down'}" style="font-weight:700;">YoY ${fmtSigned(r.patYoyPct, 1, '%')}</span>
+                  <div style="font-size: 10px; color: var(--text-tertiary);">QoQ ${fmtSigned(r.patQoqPct, 1, '%')}</div>
+                </div>
+                <div>
+                  <span style="color: var(--text-secondary); font-size: 10px; display: block;">EPS / Margin</span>
+                  ${r.epsActual != null
+                    ? `<span style="font-weight:700;">₹${fmtNum(r.epsActual, 2)}</span> <span class="${(r.epsSurprisePct ?? 0) >= 0 ? 'up' : 'down'}" style="font-size:10px;font-weight:700;">${r.epsSurprisePct != null ? '(' + fmtSigned(r.epsSurprisePct, 1, '%') + ')' : ''}</span>`
+                    : `<span style="color:var(--text-tertiary);">--</span>`}
+                  <div style="font-size: 10px; color: var(--text-tertiary);">OpM: ${r.opMarginPct != null ? r.opMarginPct.toFixed(1) + '%' : '--'}</div>
+                </div>
+              </div>
+
+              <!-- CONCLUSION & FORWARD PROJECTIONS -->
+              ${r.conclusion ? `
+                <div class="result-conclusion-box">
+                  <div style="font-size: 10px; font-weight: 800; color: var(--cyan-rs); text-transform: uppercase; letter-spacing: 0.4px; margin-bottom: 3px; font-family: var(--font-mono);">Conclusion & Forward Projections</div>
+                  <div>${escapeHtml(r.conclusion)}</div>
+                </div>
+              ` : ''}
+
+              ${guidancePills.length > 0 ? `<div class="guidance-pills-row">${guidancePills.join('')}</div>` : ''}
+
+              <!-- MANAGEMENT STATEMENTS, GUIDANCE & PRICE TRIGGERS -->
+              <div class="catalyst-box">
+                <div class="catalyst-box-title">Management Commentary, Guidance & Stock Catalysts</div>
+                ${catalystsHtml}
+              </div>
+            </div>
+
+            <div style="display: flex; justify-content: space-between; font-size: 10px; color: var(--text-tertiary); font-family: var(--font-mono); border-top: 1px solid var(--border-subtle); padding-top: 6px; flex-wrap: wrap; gap: 4px;">
+              <span>${r.isLive ? 'Live' : 'EOD Close'}: ₹${fmtNum(r.latestPrice, 2)} (<strong class="${(r.chgPct ?? 0) >= 0 ? 'up' : 'down'}">${fmtSigned(r.chgPct, 2, '%')}</strong>)</span>
+              <span>As of ${escapeHtml(r.asOf)} • Source: ${escapeHtml(r.source)}</span>
+            </div>
           </div>
-        </div>
-      `).join('');
+        `;
+      }).join('');
     }
 
     function filterResults(verdict, el) {
@@ -2891,30 +3151,43 @@
     }
 
     // -------------------------------------------------------------
-    // EARNINGS RADAR (NSE CORPORATE EVENT CALENDAR)
+    // EARNINGS RADAR (UPCOMING CORPORATE RESULTS + ESTIMATES)
     // -------------------------------------------------------------
     function renderEarnings() {
       const container = document.getElementById("earnings-list");
+      const badge = document.getElementById("radar-count-badge");
       if (!container) return;
 
       if (!EARNINGS_RADAR || EARNINGS_RADAR.length === 0) {
-        container.innerHTML = `<div style="padding: 20px; color: var(--text-secondary); text-align: center;">NSE corporate event calendar currently unavailable.</div>`;
+        container.innerHTML = `<div style="padding: 20px; color: var(--text-secondary); text-align: center;">No upcoming corporate results currently scheduled in feed.</div>`;
+        if (badge) badge.innerText = `0 UPCOMING`;
         return;
       }
 
-      container.innerHTML = EARNINGS_RADAR.map(e => `
-        <div class="bullet-card">
-          <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 4px;">
-            <div>
-              <span style="font-family: var(--font-mono); font-weight: 800; font-size: 15px; color: var(--cyan-rs);">${escapeHtml(e.symbol)}</span>
-              <span style="font-size: 11px; color: var(--text-secondary); margin-left: 6px;">${escapeHtml(e.company)}</span>
-              ${e.inUniverse ? '<span style="font-size:9px;margin-left:6px;padding:1px 5px;border-radius:3px;background:var(--green-bg);color:var(--green);font-weight:700;">UNIVERSE</span>' : ''}
+      if (badge) badge.innerText = `${EARNINGS_RADAR.length} UPCOMING RESULTS`;
+
+      container.innerHTML = EARNINGS_RADAR.map(e => {
+        const statusColor = e.status === 'Confirmed Date' ? 'var(--green)' : e.status === 'NSE Filing' ? 'var(--cyan-rs)' : 'var(--amber)';
+        const statusBg = e.status === 'Confirmed Date' ? 'var(--green-bg)' : e.status === 'NSE Filing' ? 'var(--cyan-rs-bg)' : 'var(--amber-bg)';
+        const clickAttr = e.inUniverse ? `style="cursor: pointer;" onclick="openStockModal('${escapeHtml(e.symbol)}')"` : '';
+        return `
+          <div class="bullet-card" ${clickAttr}>
+            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px;">
+              <div style="display: flex; align-items: center; flex-wrap: wrap; gap: 6px;">
+                <span style="font-family: var(--font-mono); font-weight: 800; font-size: 15px; color: var(--cyan-rs);">${escapeHtml(e.symbol)}</span>
+                <span style="font-size: 12px; font-weight: 600; color: var(--text-primary);">${escapeHtml(e.company)}</span>
+                ${e.sector ? `<span style="font-size: 10px; color: var(--text-tertiary);">• ${escapeHtml(e.sector)}</span>` : ''}
+                ${e.inUniverse ? '<span style="font-size:9px;padding:1px 5px;border-radius:3px;background:var(--green-bg);color:var(--green);font-weight:700;">UNIVERSE</span>' : ''}
+              </div>
+              <div style="display: flex; align-items: center; gap: 8px; font-family: var(--font-mono);">
+                ${e.status ? `<span style="font-size: 9.5px; font-weight: 700; padding: 2px 6px; border-radius: 4px; background: ${statusBg}; color: ${statusColor};">${escapeHtml(e.status)}</span>` : ''}
+                <span style="color: var(--amber); font-weight: 800; font-size: 12px;">📅 ${escapeHtml(e.date)}</span>
+              </div>
             </div>
-            <span style="color: var(--amber); font-weight: 700; font-size: 12px; font-family: var(--font-mono);">Date: ${escapeHtml(e.date)}</span>
+            <div style="font-size: 12px; color: var(--text-secondary); margin-top: 5px; font-family: var(--font-mono);">${escapeHtml(e.details)}</div>
           </div>
-          <div style="font-size: 12px; color: var(--text-secondary); margin-top: 4px;">${escapeHtml(e.details)}</div>
-        </div>
-      `).join('');
+        `;
+      }).join('');
     }
 
     // -------------------------------------------------------------
@@ -2933,7 +3206,9 @@
         <div class="kpi-card">
           <div style="display: flex; justify-content: space-between; align-items: center;">
             <div class="kpi-title">${escapeHtml(idx.name)}</div>
-            <span style="font-size: 9px; font-family: var(--font-mono); color: var(--text-tertiary);">${escapeHtml(idx.group)}</span>
+            <span style="font-size: 9px; font-family: var(--font-mono); color: ${idx.isLive ? 'var(--green)' : 'var(--text-tertiary)'}; font-weight: ${idx.isLive ? '800' : '600'};">
+              ${idx.isLive ? '● LIVE' : escapeHtml(idx.group)}
+            </span>
           </div>
           <div class="kpi-val">${fmtNum(idx.price, 2)}</div>
           <div class="${(idx.chg ?? 0) >= 0 ? 'up' : 'down'}" style="font-size: 12px; font-weight: 700; font-family: var(--font-mono);">
@@ -3628,19 +3903,27 @@
         container.innerHTML = `<div style="color: var(--text-tertiary); font-size: 12px; padding: 12px 0;">No investment notes saved yet. Add your first stock thesis above.</div>`;
         return;
       }
-      container.innerHTML = saved.map((t, i) => `
-        <div class="bullet-card">
-          <div style="display: flex; justify-content: space-between; align-items: center;">
-            <div>
-              <span style="font-family: var(--font-mono); font-weight: 800; font-size: 15px; color: var(--cyan-rs);">${escapeHtml(t.symbol)}</span>
-              <span style="font-size: 11px; color: var(--text-tertiary); margin-left: 8px;">${escapeHtml(t.date)}</span>
+      container.innerHTML = saved.map((t, i) => {
+        const matchStock = STOCKS.find(s => s.symbol === t.symbol);
+        const targetNum = parseFloat(String(t.target || '').replace(/[^0-9.]/g, ''));
+        const upside = (matchStock && matchStock.price > 0 && Number.isFinite(targetNum) && targetNum > 0)
+          ? (((targetNum - matchStock.price) / matchStock.price) * 100)
+          : null;
+        return `
+          <div class="bullet-card">
+            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px;">
+              <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                <span style="font-family: var(--font-mono); font-weight: 800; font-size: 15px; color: var(--cyan-rs); ${matchStock ? 'cursor:pointer;' : ''}" ${matchStock ? `onclick="openStockModal('${escapeHtml(t.symbol)}')"` : ''}>${escapeHtml(t.symbol)}</span>
+                ${matchStock ? `<span style="font-family: var(--font-mono); font-size: 11px; font-weight: 700;">₹${fmtNum(matchStock.price, 2)} <span class="${(matchStock.chgPct ?? 0) >= 0 ? 'up' : 'down'}">(${fmtSigned(matchStock.chgPct, 2, '%')})</span></span>` : ''}
+                <span style="font-size: 11px; color: var(--text-tertiary);">${escapeHtml(t.date)}</span>
+              </div>
+              <button class="theme-btn" style="padding: 2px 8px; font-size: 10px;" onclick="deleteThesis(${i})">Delete</button>
             </div>
-            <button class="theme-btn" style="padding: 2px 8px; font-size: 10px;" onclick="deleteThesis(${i})">Delete</button>
+            ${t.target ? `<div style="font-size: 11px; color: var(--green); font-weight: 700; margin: 4px 0; font-family: var(--font-mono);">Target Price: ₹${escapeHtml(t.target)}${upside != null ? ` • Implied: <span class="${upside >= 0 ? 'up' : 'down'}">${fmtSigned(upside, 1, '%')}</span>` : ''}</div>` : ''}
+            <div style="font-size: 12px; color: var(--text-secondary); line-height: 1.5; margin-top: 4px;">${escapeHtml(t.text)}</div>
           </div>
-          ${t.target ? `<div style="font-size: 11px; color: var(--green); font-weight: 700; margin: 4px 0;">Target Price: ₹${escapeHtml(t.target)}</div>` : ''}
-          <div style="font-size: 12px; color: var(--text-secondary); line-height: 1.5; margin-top: 4px;">${escapeHtml(t.text)}</div>
-        </div>
-      `).join('');
+        `;
+      }).join('');
     }
 
     // -------------------------------------------------------------

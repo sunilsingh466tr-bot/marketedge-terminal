@@ -223,9 +223,7 @@ const server = app.listen(PORT, '0.0.0.0', () => {
   if (!current || current < expected) {
     ensureStaticDataFresh(true);
   } else {
-    getMarketData(false)
-      .then(d => console.log(`Initial market snapshot ready: ${d.stocks.length} stocks, session ${d.meta.sessionDate}`))
-      .catch(e => console.warn(`Initial cache warmup failed: ${e.message}`));
+    console.log(`Static web/data/market.json already fresh for session ${current}; ready to serve immediately.`);
   }
 
   // Check every 15 minutes if market closed & static web/data/market.json needs EOD update
