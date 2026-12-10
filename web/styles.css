@@ -1548,6 +1548,128 @@ textarea.input-ctrl { resize: vertical; min-height: 96px; }
 }
 
 /* ==========================================================================
+   Portfolio Tracker
+   ========================================================================== */
+.portfolio-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--s2);
+  margin-bottom: var(--s3);
+}
+
+.portfolio-kpi-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: var(--s2);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.portfolio-kpi-label {
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.portfolio-kpi-val {
+  font-size: var(--text-lg);
+  font-weight: 600;
+  color: var(--text);
+}
+.portfolio-kpi-sub {
+  font-size: var(--text-sm);
+  font-weight: 500;
+}
+
+.portfolio-form-grid {
+  display: grid;
+  grid-template-columns: minmax(180px, 1.5fr) minmax(110px, 0.8fr) minmax(130px, 1fr) auto;
+  gap: var(--s2);
+  align-items: end;
+}
+
+.autocomplete-wrap {
+  position: relative;
+}
+.autocomplete-list {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: 200;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.38);
+  max-height: 240px;
+  overflow-y: auto;
+  display: none;
+}
+.autocomplete-list.open { display: block; }
+.autocomplete-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s1);
+  padding: var(--s1) 12px;
+  border-bottom: 1px solid var(--border-subtle);
+  text-align: left;
+  transition: background 0.1s;
+}
+.autocomplete-item:last-child { border-bottom: none; }
+.autocomplete-item:hover { background: var(--surface-elevated); }
+
+.alloc-bar {
+  display: flex;
+  height: 8px;
+  border-radius: var(--radius-pill);
+  overflow: hidden;
+  background: var(--surface-elevated);
+  gap: 2px;
+  margin-bottom: var(--s1);
+}
+.alloc-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1) var(--s2);
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+.alloc-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  margin-right: 6px;
+}
+
+.position-banner {
+  background: var(--bg);
+  border: 1px solid var(--accent-border);
+  border-left: 3px solid var(--accent);
+  border-radius: var(--radius-md);
+  padding: var(--s2);
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+}
+
+.position-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--s1);
+}
+
+.portfolio-cards {
+  display: none;
+  grid-template-columns: 1fr;
+  gap: var(--s2);
+}
+
+/* ==========================================================================
    Responsive Breakpoints (Mobile Drawer + Card Default)
    ========================================================================== */
 @media (max-width: 1024px) {
@@ -1578,6 +1700,12 @@ textarea.input-ctrl { resize: vertical; min-height: 96px; }
   .notes-layout {
     grid-template-columns: 1fr;
   }
+  .portfolio-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .portfolio-form-grid {
+    grid-template-columns: 1fr 1fr;
+  }
 }
 
 @media (max-width: 768px) {
@@ -1588,10 +1716,14 @@ textarea.input-ctrl { resize: vertical; min-height: 96px; }
   .results-grid { grid-template-columns: 1fr; }
   .stock-panel-head,
   .stock-panel-body { padding: var(--s2); }
+  .portfolio-form-grid { grid-template-columns: 1fr; }
+  .position-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #portfolio-table-wrap { display: none; }
+  .portfolio-cards { display: grid; }
 
   .mobile-nav {
     display: grid;
-    grid-template-columns: repeat(5, 1fr);
+    grid-template-columns: repeat(6, 1fr);
     position: fixed;
     bottom: 0;
     left: 0;

@@ -14,11 +14,13 @@
     'alert-triangle': '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
     'bar-chart-2': '<line x1="18" x2="18" y1="20" y2="10"/><line x1="12" x2="12" y1="20" y2="4"/><line x1="6" x2="6" y1="20" y2="14"/>',
     'bookmark': '<path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/>',
+    'briefcase': '<rect width="20" height="14" x="2" y="7" rx="2" ry="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/>',
     'calendar': '<rect width="18" height="18" x="3" y="4" rx="2" ry="2"/><line x1="16" x2="16" y1="2" y2="6"/><line x1="8" x2="8" y1="2" y2="6"/><line x1="3" x2="21" y1="10" y2="10"/>',
     'check': '<polyline points="20 6 9 17 4 12"/>',
     'chevron-left': '<path d="m15 18-6-6 6-6"/>',
     'chevron-right': '<path d="m9 18 6-6-6-6"/>',
     'download': '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/>',
+    'edit-3': '<path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
     'external-link': '<path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" x2="21" y1="14" y2="3"/>',
     'info': '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>',
     'layout-grid': '<rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/>',
@@ -125,6 +127,12 @@
     liveTimer: null,
     watchlist: loadWatchlist(),
     notes: loadNotes(),
+    portfolio: loadPortfolio(),
+    portfolioUi: {
+      sortBy: 'pnl',
+      sortDir: 'desc',
+      editingSymbol: null
+    },
     sidebarQuery: '',
     activeStockSymbol: null,
     chartState: {
@@ -186,6 +194,34 @@
     try {
       localStorage.setItem('marketedge_theses', JSON.stringify(state.notes));
     } catch (e) {}
+  }
+
+  function loadPortfolio() {
+    try {
+      const raw = JSON.parse(localStorage.getItem('marketedge_portfolio') || '[]');
+      if (!Array.isArray(raw)) return [];
+      return raw
+        .filter((h) => h && h.symbol && Number(h.qty) > 0 && Number(h.avgPrice) > 0)
+        .map((h) => ({
+          symbol: String(h.symbol).trim().toUpperCase(),
+          qty: Number(h.qty),
+          avgPrice: Number(h.avgPrice),
+          updatedAt: h.updatedAt || new Date().toISOString()
+        }));
+    } catch (e) {
+      return [];
+    }
+  }
+
+  function savePortfolioToStorage() {
+    try {
+      localStorage.setItem('marketedge_portfolio', JSON.stringify(state.portfolio));
+    } catch (e) {}
+  }
+
+  function getHolding(symbol) {
+    const sym = String(symbol || '').trim().toUpperCase();
+    return state.portfolio.find((h) => h.symbol === sym) || null;
   }
 
   /* ==========================================================================
@@ -443,6 +479,7 @@
       renderSectorChips();
       renderRsLeaders();
       renderScreener();
+      renderPortfolioView();
       renderNotesView();
     }
 
@@ -518,6 +555,10 @@
     (state.pulse?.indices || []).forEach((idx) => {
       if (idx.yahooSymbol) symbols.add(idx.yahooSymbol);
     });
+    state.portfolio.forEach((h) => {
+      const s = state.stockBySymbol.get(h.symbol);
+      symbols.add(s?.yahooSymbol || `${h.symbol}.NS`);
+    });
     state.watchlist.forEach((sym) => {
       const s = state.stockBySymbol.get(sym);
       if (s?.yahooSymbol) symbols.add(s.yahooSymbol);
@@ -526,7 +567,7 @@
       const s = state.stockBySymbol.get(state.activeStockSymbol);
       if (s?.yahooSymbol) symbols.add(s.yahooSymbol);
     }
-    const symList = Array.from(symbols).slice(0, 50);
+    const symList = Array.from(symbols).slice(0, 80);
     if (symList.length === 0) return;
 
     try {
@@ -555,6 +596,7 @@
       renderWatchlist();
       renderIndexCards();
       if (state.view === 'screener') renderScreener();
+      if (state.view === 'portfolio') renderPortfolioView();
       if (state.activeStockSymbol) updateStockPanelHeaderPrice();
 
       // Trigger crisp green/red flash on every updated price element
@@ -700,10 +742,12 @@
     }
 
     const pinnedSet = new Set(state.watchlist);
+    const heldSet = new Set(state.portfolio.map((h) => h.symbol));
     container.innerHTML = rows.map((s) => {
       const live = getDisplayQuote(s.yahooSymbol, s.price, s.chgPct);
       const cls = live.chgPct > 0 ? 'up' : live.chgPct < 0 ? 'down' : 'muted';
       const isPinned = pinnedSet.has(s.symbol);
+      const isHeld = heldSet.has(s.symbol);
       const isActive = state.activeStockSymbol === s.symbol;
       return `
         <div class="watch-row ${isActive ? 'active-stock' : ''}" data-open-stock="${esc(s.symbol)}">
@@ -711,6 +755,7 @@
             <div class="watch-sym">
               <span>${esc(s.symbol)}</span>
               <span class="pill num" style="padding:0 6px;font-size:12px;">RS ${s.rs ?? '—'}</span>
+              ${isHeld ? `<span class="pill pill-accent" style="padding:0 6px;font-size:12px;">Held</span>` : ''}
             </div>
             <div class="watch-name">${esc(s.name)}</div>
           </div>
@@ -1486,6 +1531,7 @@
     const payload = {
       exportedAt: new Date().toISOString(),
       watchlist: state.watchlist,
+      portfolio: state.portfolio,
       notes: state.notes
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
@@ -1493,7 +1539,7 @@
     a.href = URL.createObjectURL(blob);
     a.download = `marketedge-backup-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
-    showToast('Exported notes and watchlist backup');
+    showToast('Exported portfolio, notes, and watchlist backup');
   }
 
   function importNotesJson(file) {
@@ -1516,18 +1562,439 @@
         });
         state.notes = Array.from(map.values());
         saveNotesToStorage();
+
+        let importedHoldings = 0;
+        if (Array.isArray(data.portfolio)) {
+          const hMap = new Map(state.portfolio.map((h) => [h.symbol, h]));
+          data.portfolio.forEach((h) => {
+            if (h && h.symbol && Number(h.qty) > 0 && Number(h.avgPrice) > 0) {
+              const sym = String(h.symbol).trim().toUpperCase();
+              hMap.set(sym, {
+                symbol: sym,
+                qty: Number(h.qty),
+                avgPrice: Number(h.avgPrice),
+                updatedAt: h.updatedAt || new Date().toISOString()
+              });
+              importedHoldings++;
+            }
+          });
+          state.portfolio = Array.from(hMap.values());
+          savePortfolioToStorage();
+          renderPortfolioView();
+        }
+
         if (Array.isArray(data.watchlist) && data.watchlist.length) {
           state.watchlist = Array.from(new Set([...data.watchlist.map((s) => String(s).toUpperCase()), ...state.watchlist]));
           saveWatchlist();
           renderWatchlist();
         }
         renderNotesView();
-        showToast(`Imported ${incomingNotes.length} note(s)`);
+        showToast(`Imported ${importedHoldings} holding(s) and ${incomingNotes.length} note(s)`);
       } catch (e) {
         showToast('Invalid JSON backup file');
       }
     };
     reader.readAsText(file);
+  }
+
+  /* ==========================================================================
+     10B. PORTFOLIO TRACKER ENGINE (LIVE PNL, AUTOCOMPLETE, RESEARCH LINKS)
+     ========================================================================== */
+  function fmtRupeeSigned(val) {
+    if (val === null || val === undefined || Number.isNaN(Number(val))) return '—';
+    const n = Number(val);
+    const sign = n > 0 ? '+' : n < 0 ? '-' : '';
+    return `${sign}₹${Math.abs(n).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  }
+
+  function computeHoldingSnapshot(h, totalCurrentValue = 0) {
+    const stock = state.stockBySymbol.get(h.symbol);
+    const ySym = stock?.yahooSymbol || `${h.symbol}.NS`;
+    const quote = getDisplayQuote(ySym, stock?.price ?? h.avgPrice, stock?.chgPct ?? 0);
+    const ltp = typeof quote.price === 'number' ? quote.price : h.avgPrice;
+    const chgPct = typeof quote.chgPct === 'number' ? quote.chgPct : 0;
+    const invested = h.qty * h.avgPrice;
+    const current = h.qty * ltp;
+    const pnl = current - invested;
+    const pnlPct = invested > 0 ? (pnl / invested) * 100 : 0;
+    const prevClose = chgPct > -99.9 ? ltp / (1 + chgPct / 100) : ltp;
+    const dayPnl = (ltp - prevClose) * h.qty;
+    const weight = totalCurrentValue > 0 ? (current / totalCurrentValue) * 100 : 0;
+    return {
+      ...h,
+      stock,
+      yahooSymbol: ySym,
+      name: stock?.name || h.symbol,
+      sector: stock?.sector || 'Unclassified',
+      cap: stock?.cap || 'Equity',
+      rs: stock?.rs ?? null,
+      dataFlags: stock?.dataFlags || [],
+      ltp,
+      chgPct,
+      isLive: quote.isLive,
+      invested,
+      current,
+      pnl,
+      pnlPct,
+      dayPnl,
+      weight
+    };
+  }
+
+  function computePortfolioTotals() {
+    let totalInvested = 0;
+    let totalCurrent = 0;
+    let totalDayPnl = 0;
+    const raw = state.portfolio.map((h) => computeHoldingSnapshot(h, 0));
+    raw.forEach((r) => {
+      totalInvested += r.invested;
+      totalCurrent += r.current;
+      totalDayPnl += r.dayPnl;
+    });
+    const rows = raw.map((r) => ({
+      ...r,
+      weight: totalCurrent > 0 ? (r.current / totalCurrent) * 100 : 0
+    }));
+    const totalPnl = totalCurrent - totalInvested;
+    const totalPnlPct = totalInvested > 0 ? (totalPnl / totalInvested) * 100 : 0;
+    const prevTotal = totalCurrent - totalDayPnl;
+    const totalDayPnlPct = prevTotal > 0 ? (totalDayPnl / prevTotal) * 100 : 0;
+    return { rows, totalInvested, totalCurrent, totalPnl, totalPnlPct, totalDayPnl, totalDayPnlPct };
+  }
+
+  function upsertHolding(symbol, qty, buyPrice, exactReplace = false) {
+    const sym = String(symbol || '').trim().toUpperCase().replace(/\.NS$/i, '');
+    const qNum = Number(qty);
+    const pNum = Number(buyPrice);
+    if (!sym || !(qNum > 0) || !(pNum > 0)) {
+      showToast('Enter a valid NSE symbol, quantity, and buy price');
+      return false;
+    }
+
+    const idx = state.portfolio.findIndex((h) => h.symbol === sym);
+    const now = new Date().toISOString();
+    if (idx >= 0 && !exactReplace) {
+      const prev = state.portfolio[idx];
+      const newQty = prev.qty + qNum;
+      const newAvg = (prev.qty * prev.avgPrice + qNum * pNum) / newQty;
+      state.portfolio[idx] = {
+        symbol: sym,
+        qty: Number(newQty.toFixed(4)),
+        avgPrice: Number(newAvg.toFixed(2)),
+        updatedAt: now
+      };
+      showToast(`Averaged ${sym}: ${newQty} qty @ ₹${fmtNum(newAvg, 2)}`);
+    } else if (idx >= 0) {
+      state.portfolio[idx] = {
+        symbol: sym,
+        qty: Number(qNum.toFixed(4)),
+        avgPrice: Number(pNum.toFixed(2)),
+        updatedAt: now
+      };
+      showToast(`Updated ${sym} holding`);
+    } else {
+      state.portfolio.unshift({
+        symbol: sym,
+        qty: Number(qNum.toFixed(4)),
+        avgPrice: Number(pNum.toFixed(2)),
+        updatedAt: now
+      });
+      showToast(`Added ${sym} to portfolio`);
+    }
+
+    savePortfolioToStorage();
+    renderPortfolioView();
+    renderWatchlist();
+    if (state.activeStockSymbol === sym) {
+      const compact = state.stockBySymbol.get(sym) || { symbol: sym, name: sym };
+      const detail = state.detailCache.get(sym) || compact;
+      renderStockPanelContent(detail, compact);
+      drawStockChart();
+    }
+    if (isMarketOpenIST()) pollLiveQuotes();
+    return true;
+  }
+
+  function removeHolding(symbol) {
+    const sym = String(symbol || '').trim().toUpperCase();
+    state.portfolio = state.portfolio.filter((h) => h.symbol !== sym);
+    if (state.portfolioUi.editingSymbol === sym) cancelPortfolioEdit();
+    savePortfolioToStorage();
+    renderPortfolioView();
+    renderWatchlist();
+    if (state.activeStockSymbol === sym) {
+      const compact = state.stockBySymbol.get(sym) || { symbol: sym, name: sym };
+      const detail = state.detailCache.get(sym) || compact;
+      renderStockPanelContent(detail, compact);
+      drawStockChart();
+    }
+    showToast(`Removed ${sym} from portfolio`);
+  }
+
+  function startPortfolioEdit(symbol) {
+    const h = getHolding(symbol);
+    if (!h) return;
+    state.portfolioUi.editingSymbol = h.symbol;
+    const symIn = document.getElementById('pf-symbol');
+    const qtyIn = document.getElementById('pf-qty');
+    const priceIn = document.getElementById('pf-buy-price');
+    const titleEl = document.getElementById('pf-form-title');
+    const submitBtn = document.getElementById('btn-pf-submit');
+    const cancelBtn = document.getElementById('btn-pf-cancel-edit');
+
+    if (symIn) { symIn.value = h.symbol; symIn.readOnly = true; }
+    if (qtyIn) qtyIn.value = h.qty;
+    if (priceIn) priceIn.value = h.avgPrice;
+    if (titleEl) titleEl.textContent = `Edit ${h.symbol} position`;
+    if (submitBtn) submitBtn.innerHTML = `${iconSvg('check', 'ic-sm')}<span>Update holding</span>`;
+    if (cancelBtn) cancelBtn.style.display = 'inline-flex';
+    updatePortfolioLtpHint(h.symbol);
+    qtyIn?.focus();
+  }
+
+  function cancelPortfolioEdit() {
+    state.portfolioUi.editingSymbol = null;
+    const symIn = document.getElementById('pf-symbol');
+    const form = document.getElementById('portfolio-form');
+    const titleEl = document.getElementById('pf-form-title');
+    const submitBtn = document.getElementById('btn-pf-submit');
+    const cancelBtn = document.getElementById('btn-pf-cancel-edit');
+    if (symIn) symIn.readOnly = false;
+    form?.reset();
+    if (titleEl) titleEl.textContent = 'Add holding';
+    if (submitBtn) submitBtn.innerHTML = `${iconSvg('plus', 'ic-sm')}<span>Add holding</span>`;
+    if (cancelBtn) cancelBtn.style.display = 'none';
+    updatePortfolioLtpHint('');
+  }
+
+  function updatePortfolioLtpHint(symbol) {
+    const hint = document.getElementById('pf-ltp-hint');
+    const btnLtp = document.getElementById('btn-pf-use-ltp');
+    const sym = String(symbol || '').trim().toUpperCase();
+    const s = state.stockBySymbol.get(sym);
+    if (!hint || !btnLtp) return;
+    if (s) {
+      const q = getDisplayQuote(s.yahooSymbol, s.price, s.chgPct);
+      hint.textContent = `${s.symbol} current price: ${fmtPrice(q.price)}`;
+      btnLtp.style.display = 'inline-flex';
+      btnLtp.dataset.ltpVal = q.price;
+    } else {
+      hint.textContent = '';
+      btnLtp.style.display = 'none';
+      delete btnLtp.dataset.ltpVal;
+    }
+  }
+
+  function renderPortfolioAutocomplete(query) {
+    const list = document.getElementById('pf-autocomplete');
+    if (!list) return;
+    const q = String(query || '').trim().toLowerCase();
+    if (!q || state.portfolioUi.editingSymbol) {
+      list.classList.remove('open');
+      list.innerHTML = '';
+      return;
+    }
+    const matches = state.stocks.filter((s) =>
+      s.symbol.toLowerCase().includes(q) || (s.name && s.name.toLowerCase().includes(q))
+    ).slice(0, 8);
+
+    if (matches.length === 0) {
+      list.classList.remove('open');
+      list.innerHTML = '';
+      return;
+    }
+
+    list.innerHTML = matches.map((s) => {
+      const qLive = getDisplayQuote(s.yahooSymbol, s.price, s.chgPct);
+      return `
+        <button type="button" class="autocomplete-item" data-pf-pick="${esc(s.symbol)}">
+          <div style="min-width:0;">
+            <div style="font-weight:600;font-size:14px;">${esc(s.symbol)}</div>
+            <div class="muted" style="font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:220px;">${esc(s.name)}</div>
+          </div>
+          <div class="num" style="text-align:right;font-size:12px;">
+            <div style="font-weight:600;">${fmtPrice(qLive.price)}</div>
+            <div class="${qLive.chgPct >= 0 ? 'up' : 'down'}">${fmtSigned(qLive.chgPct, 2, '%')}</div>
+          </div>
+        </button>
+      `;
+    }).join('');
+    list.classList.add('open');
+  }
+
+  function renderPortfolioView() {
+    const tbody = document.getElementById('portfolio-tbody');
+    const cardsEl = document.getElementById('portfolio-cards');
+    const allocCard = document.getElementById('portfolio-alloc-card');
+    if (!tbody || !cardsEl) return;
+
+    const totals = computePortfolioTotals();
+
+    // Update 4 live KPI cards
+    const setEl = (id, text, cls) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.textContent = text;
+      if (cls !== undefined) el.className = cls;
+    };
+
+    setEl('pf-kpi-invested', fmtPrice(totals.totalInvested));
+    setEl('pf-kpi-count', `${totals.rows.length} ${totals.rows.length === 1 ? 'holding' : 'holdings'}`);
+    setEl('pf-kpi-current', fmtPrice(totals.totalCurrent));
+    setEl('pf-kpi-mode', state.liveAsOfIST ? `Live · ${state.liveAsOfIST}` : 'End of day');
+
+    const pnlCls = totals.totalPnl > 0 ? 'up' : totals.totalPnl < 0 ? 'down' : 'muted';
+    const dayCls = totals.totalDayPnl > 0 ? 'up' : totals.totalDayPnl < 0 ? 'down' : 'muted';
+
+    setEl('pf-kpi-pnl', fmtRupeeSigned(totals.totalPnl), `portfolio-kpi-val ${pnlCls}`);
+    setEl('pf-kpi-pnl-pct', fmtSigned(totals.totalPnlPct, 2, '%'), `portfolio-kpi-sub ${pnlCls}`);
+    setEl('pf-kpi-day', fmtRupeeSigned(totals.totalDayPnl), `portfolio-kpi-val ${dayCls}`);
+    setEl('pf-kpi-day-pct', fmtSigned(totals.totalDayPnlPct, 2, '%'), `portfolio-kpi-sub ${dayCls}`);
+
+    // Sort holdings
+    const sortBy = state.portfolioUi.sortBy;
+    const dir = state.portfolioUi.sortDir === 'asc' ? 1 : -1;
+    const sorted = [...totals.rows].sort((a, b) => {
+      if (sortBy === 'symbol') return a.symbol.localeCompare(b.symbol) * dir;
+      return ((a[sortBy] ?? 0) - (b[sortBy] ?? 0)) * dir;
+    });
+
+    document.querySelectorAll('#portfolio-table th.sortable').forEach((th) => {
+      th.classList.toggle('sorted', th.dataset.pfSort === sortBy);
+    });
+
+    // Sector allocation breakdown
+    if (allocCard) {
+      if (sorted.length > 0 && totals.totalCurrent > 0) {
+        const secMap = new Map();
+        sorted.forEach((r) => {
+          secMap.set(r.sector, (secMap.get(r.sector) || 0) + r.current);
+        });
+        const secList = Array.from(secMap.entries())
+          .map(([sector, val]) => ({ sector, pct: (val / totals.totalCurrent) * 100 }))
+          .sort((a, b) => b.pct - a.pct);
+        const palette = ['#6366F1', '#818CF8', '#38BDF8', '#64748B', '#94A3B8', '#475569'];
+
+        document.getElementById('portfolio-alloc-bar').innerHTML = secList.map((s, i) =>
+          `<div style="width:${s.pct.toFixed(1)}%;background:${palette[i % palette.length]};" data-tip="${esc(s.sector)}: ${s.pct.toFixed(1)}%"></div>`
+        ).join('');
+        document.getElementById('portfolio-alloc-legend').innerHTML = secList.slice(0, 6).map((s, i) =>
+          `<span><span class="alloc-dot" style="background:${palette[i % palette.length]};"></span>${esc(s.sector)} <strong>${s.pct.toFixed(1)}%</strong></span>`
+        ).join('');
+        allocCard.style.display = 'block';
+      } else {
+        allocCard.style.display = 'none';
+      }
+    }
+
+    if (sorted.length === 0) {
+      const emptyHtml = `
+        <div style="padding:32px;text-align:center;">
+          <div style="font-weight:600;margin-bottom:4px;">No holdings added yet</div>
+          <div class="muted" style="font-size:12px;">Enter an NSE stock symbol, quantity, and buy price above to track live PnL and link directly to the research terminal.</div>
+        </div>
+      `;
+      tbody.innerHTML = `<tr><td colspan="10">${emptyHtml}</td></tr>`;
+      cardsEl.innerHTML = `<div class="card">${emptyHtml}</div>`;
+      return;
+    }
+
+    tbody.innerHTML = sorted.map((r) => {
+      const pCls = r.pnl > 0 ? 'up' : r.pnl < 0 ? 'down' : 'muted';
+      const dCls = r.dayPnl > 0 ? 'up' : r.dayPnl < 0 ? 'down' : 'muted';
+      const cCls = r.chgPct > 0 ? 'up' : r.chgPct < 0 ? 'down' : 'muted';
+      const hasFlag = r.dataFlags && r.dataFlags.length > 0;
+      return `
+        <tr data-open-stock="${esc(r.symbol)}">
+          <td>
+            <div class="stock-link">
+              <span>${esc(r.symbol)}</span>
+              ${r.rs != null ? `<span class="pill num" style="padding:0 6px;font-size:12px;">RS ${r.rs}</span>` : ''}
+              ${hasFlag ? `<span data-tip="${esc(r.dataFlags.join(' '))}">${iconSvg('alert-triangle', 'ic-sm')}</span>` : ''}
+            </div>
+            <div class="muted" style="font-size:12px;max-width:210px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(r.name)}</div>
+          </td>
+          <td class="num-col num">${fmtNum(r.qty, Number.isInteger(r.qty) ? 0 : 2)}</td>
+          <td class="num-col num">${fmtPrice(r.avgPrice)}</td>
+          <td class="num-col num" data-flash-key="${esc(r.yahooSymbol)}">
+            <div>${fmtPrice(r.ltp)}</div>
+            <div class="${cCls}" style="font-size:12px;">${fmtSigned(r.chgPct, 2, '%')}</div>
+          </td>
+          <td class="num-col num">${fmtPrice(r.invested)}</td>
+          <td class="num-col num" data-flash-key="${esc(r.yahooSymbol)}" style="font-weight:500;">${fmtPrice(r.current)}</td>
+          <td class="num-col num ${dCls}" data-flash-key="${esc(r.yahooSymbol)}">${fmtRupeeSigned(r.dayPnl)}</td>
+          <td class="num-col num ${pCls}" data-flash-key="${esc(r.yahooSymbol)}">
+            <div style="font-weight:600;">${fmtRupeeSigned(r.pnl)}</div>
+            <div style="font-size:12px;">${fmtSigned(r.pnlPct, 2, '%')}</div>
+          </td>
+          <td class="num-col num">
+            <div style="display:inline-flex;align-items:center;gap:6px;min-width:68px;justify-content:flex-end;">
+              <div class="rs-bar-bg" style="min-width:36px;max-width:44px;"><div class="rs-bar-fill" style="width:${Math.min(100, r.weight).toFixed(1)}%"></div></div>
+              <span style="font-size:12px;">${r.weight.toFixed(1)}%</span>
+            </div>
+          </td>
+          <td class="num-col" style="white-space:nowrap;">
+            <button type="button" class="icon-btn" data-pf-edit="${esc(r.symbol)}" title="Edit holding" aria-label="Edit ${esc(r.symbol)}">${iconSvg('edit-3', 'ic-sm')}</button>
+            <button type="button" class="icon-btn" data-pf-remove="${esc(r.symbol)}" title="Remove holding" aria-label="Remove ${esc(r.symbol)}">${iconSvg('trash-2', 'ic-sm')}</button>
+          </td>
+        </tr>
+      `;
+    }).join('');
+
+    cardsEl.innerHTML = sorted.map((r) => {
+      const pCls = r.pnl > 0 ? 'up' : r.pnl < 0 ? 'down' : 'muted';
+      const dCls = r.dayPnl > 0 ? 'up' : r.dayPnl < 0 ? 'down' : 'muted';
+      return `
+        <article class="stock-card" data-open-stock="${esc(r.symbol)}">
+          <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px;">
+            <div>
+              <div class="stock-link">${esc(r.symbol)} ${r.rs != null ? `<span class="pill num">RS ${r.rs}</span>` : ''}</div>
+              <div class="muted" style="font-size:12px;">${fmtNum(r.qty, Number.isInteger(r.qty) ? 0 : 2)} qty @ ${fmtPrice(r.avgPrice)} · ${r.weight.toFixed(1)}% wt</div>
+            </div>
+            <div class="num" style="text-align:right;" data-flash-key="${esc(r.yahooSymbol)}">
+              <div class="${pCls}" style="font-weight:600;">${fmtRupeeSigned(r.pnl)}</div>
+              <div class="${pCls}" style="font-size:12px;">${fmtSigned(r.pnlPct, 2, '%')}</div>
+            </div>
+          </div>
+          <div class="stock-card-metrics num">
+            <div><div class="muted">LTP</div><div>${fmtPrice(r.ltp)}</div></div>
+            <div><div class="muted">Current</div><div>${fmtPrice(r.current)}</div></div>
+            <div><div class="muted">Day's PnL</div><div class="${dCls}">${fmtRupeeSigned(r.dayPnl)}</div></div>
+          </div>
+          <div style="display:flex;justify-content:flex-end;gap:8px;padding-top:4px;border-top:1px solid var(--border-subtle);">
+            <button type="button" class="btn btn-sm" data-pf-edit="${esc(r.symbol)}">${iconSvg('edit-3', 'ic-sm')}<span>Edit</span></button>
+            <button type="button" class="btn btn-sm" data-pf-remove="${esc(r.symbol)}">${iconSvg('trash-2', 'ic-sm')}<span>Remove</span></button>
+          </div>
+        </article>
+      `;
+    }).join('');
+  }
+
+  function exportPortfolioCsv() {
+    const totals = computePortfolioTotals();
+    if (!totals.rows.length) return showToast('No holdings to export');
+    const headers = ['Symbol', 'Name', 'Sector', 'Qty', 'AvgBuyPrice', 'LTP', 'Invested', 'CurrentValue', 'DayPnL', 'TotalPnL', 'TotalPnLPct', 'WeightPct', 'RSRank'];
+    const lines = [headers.join(',')].concat(totals.rows.map((r) => [
+      r.symbol,
+      `"${String(r.name || '').replace(/"/g, '""')}"`,
+      `"${String(r.sector || '').replace(/"/g, '""')}"`,
+      r.qty,
+      r.avgPrice.toFixed(2),
+      r.ltp.toFixed(2),
+      r.invested.toFixed(2),
+      r.current.toFixed(2),
+      r.dayPnl.toFixed(2),
+      r.pnl.toFixed(2),
+      r.pnlPct.toFixed(2),
+      r.weight.toFixed(2),
+      r.rs ?? ''
+    ].join(',')));
+    const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `marketedge-portfolio-${state.pulse?.meta?.sessionDate || 'eod'}.csv`;
+    a.click();
+    showToast(`Exported ${totals.rows.length} holding(s) to CSV`);
   }
 
   /* ==========================================================================
@@ -1604,6 +2071,27 @@
       const pinned = state.watchlist.includes(compact.symbol);
       pinBtn.classList.toggle('btn-primary', pinned);
       pinBtn.innerHTML = `${iconSvg(pinned ? 'check' : 'plus', 'ic-sm')}<span>${pinned ? 'In watchlist' : 'Watchlist'}</span>`;
+    }
+    // Live-update Your Position PnL card if held
+    const posBox = document.getElementById('panel-position-card');
+    const holding = getHolding(compact.symbol);
+    if (posBox && holding) {
+      const totals = computePortfolioTotals();
+      const snap = totals.rows.find((r) => r.symbol === compact.symbol) || computeHoldingSnapshot(holding, 0);
+      const pCls = snap.pnl > 0 ? 'up' : snap.pnl < 0 ? 'down' : 'muted';
+      const dCls = snap.dayPnl > 0 ? 'up' : snap.dayPnl < 0 ? 'down' : 'muted';
+      const curEl = posBox.querySelector('[data-pos-current]');
+      const pnlEl = posBox.querySelector('[data-pos-pnl]');
+      const dayEl = posBox.querySelector('[data-pos-day]');
+      if (curEl) curEl.textContent = fmtPrice(snap.current);
+      if (pnlEl) {
+        pnlEl.textContent = `${fmtRupeeSigned(snap.pnl)} (${fmtSigned(snap.pnlPct, 2, '%')})`;
+        pnlEl.className = `num ${pCls}`;
+      }
+      if (dayEl) {
+        dayEl.textContent = fmtRupeeSigned(snap.dayPnl);
+        dayEl.className = `num ${dCls}`;
+      }
     }
   }
 
@@ -1704,12 +2192,84 @@
       { label: '21 EMA / 50 SMA', val: detail.ema21 && detail.sma50 ? `₹${fmtNum(detail.ema21, 0)} / ₹${fmtNum(detail.sma50, 0)}` : '—', tip: 'Short-term 21-day EMA and medium-term 50-day SMA.' }
     ];
 
+    const holding = getHolding(sym);
+    let positionBlockHtml = '';
+    if (holding) {
+      const totals = computePortfolioTotals();
+      const snap = totals.rows.find((r) => r.symbol === sym) || computeHoldingSnapshot(holding, 0);
+      const pCls = snap.pnl > 0 ? 'up' : snap.pnl < 0 ? 'down' : 'muted';
+      const dCls = snap.dayPnl > 0 ? 'up' : snap.dayPnl < 0 ? 'down' : 'muted';
+      positionBlockHtml = `
+        <div class="position-banner" id="panel-position-card">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+            <div style="display:flex;align-items:center;gap:8px;">
+              ${iconSvg('briefcase', '')}
+              <strong style="font-size:14px;">Your position</strong>
+              <span class="pill pill-accent num">${snap.weight.toFixed(1)}% of portfolio</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:6px;">
+              <button type="button" class="btn btn-sm" data-panel-pf-toggle="1">${iconSvg('edit-3', 'ic-sm')}<span>Edit</span></button>
+              <button type="button" class="btn btn-sm" data-panel-pf-remove="${esc(sym)}">${iconSvg('trash-2', 'ic-sm')}<span>Remove</span></button>
+            </div>
+          </div>
+          <div class="position-kpis num">
+            <div><div class="muted" style="font-size:12px;">Qty · Avg buy</div><div style="font-weight:600;">${fmtNum(snap.qty, Number.isInteger(snap.qty) ? 0 : 2)} @ ${fmtPrice(snap.avgPrice)}</div></div>
+            <div><div class="muted" style="font-size:12px;">Current value</div><div style="font-weight:600;" data-pos-current>${fmtPrice(snap.current)}</div></div>
+            <div><div class="muted" style="font-size:12px;">Total PnL</div><div style="font-weight:600;" class="${pCls}" data-pos-pnl>${fmtRupeeSigned(snap.pnl)} (${fmtSigned(snap.pnlPct, 2, '%')})</div></div>
+            <div><div class="muted" style="font-size:12px;">Day's PnL</div><div style="font-weight:600;" class="${dCls}" data-pos-day>${fmtRupeeSigned(snap.dayPnl)}</div></div>
+          </div>
+          <div id="panel-pf-editor" style="display:none;padding-top:8px;border-top:1px solid var(--border-subtle);">
+            <div style="display:grid;grid-template-columns:1fr 1fr auto;gap:8px;align-items:end;">
+              <div class="form-field" style="margin-bottom:0;">
+                <label for="panel-pf-qty">Quantity</label>
+                <input type="number" id="panel-pf-qty" class="input-ctrl num" value="${snap.qty}" min="0.0001" step="any">
+              </div>
+              <div class="form-field" style="margin-bottom:0;">
+                <label for="panel-pf-price">Avg buy price (₹)</label>
+                <input type="number" id="panel-pf-price" class="input-ctrl num" value="${snap.avgPrice}" min="0.01" step="any">
+              </div>
+              <button type="button" class="btn btn-sm btn-primary" data-panel-pf-save="${esc(sym)}" data-exact="1" style="height:36px;">Save</button>
+            </div>
+          </div>
+        </div>
+      `;
+    } else {
+      const qLive = getDisplayQuote(compact.yahooSymbol || `${sym}.NS`, detail.price ?? compact.price, detail.chgPct ?? compact.chgPct);
+      positionBlockHtml = `
+        <div class="card" style="padding:12px 16px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+            <span class="muted" style="font-size:12px;display:inline-flex;align-items:center;gap:6px;">
+              ${iconSvg('briefcase', 'ic-sm')}
+              <span>Not in your portfolio yet</span>
+            </span>
+            <button type="button" class="btn btn-sm" data-panel-pf-toggle="1">${iconSvg('plus', 'ic-sm')}<span>Add to portfolio</span></button>
+          </div>
+          <div id="panel-pf-editor" style="display:none;margin-top:12px;padding-top:12px;border-top:1px solid var(--border-subtle);">
+            <div style="display:grid;grid-template-columns:1fr 1fr auto;gap:8px;align-items:end;">
+              <div class="form-field" style="margin-bottom:0;">
+                <label for="panel-pf-qty">Quantity</label>
+                <input type="number" id="panel-pf-qty" class="input-ctrl num" placeholder="e.g. 10" min="0.0001" step="any">
+              </div>
+              <div class="form-field" style="margin-bottom:0;">
+                <label for="panel-pf-price">Buy price (₹)</label>
+                <input type="number" id="panel-pf-price" class="input-ctrl num" value="${qLive.price ? Number(qLive.price).toFixed(2) : ''}" min="0.01" step="any">
+              </div>
+              <button type="button" class="btn btn-sm btn-primary" data-panel-pf-save="${esc(sym)}" data-exact="0" style="height:36px;">Add</button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
     body.innerHTML = `
       <!-- Scorecard Badges & Corporate Action Flags -->
       <div class="scorecard-row">
         ${badges.map((b) => `<span class="pill ${b.accent ? 'pill-accent' : ''}" data-tip="${esc(b.tip)}">${esc(b.text)}</span>`).join('')}
         ${flags.map((f) => `<span class="pill pill-flag" data-tip="${esc(f)}">${iconSvg('alert-triangle', 'ic-sm')}<span>${esc(f)}</span></span>`).join('')}
       </div>
+
+      <!-- Portfolio Position Card (Two-way link to Portfolio Tracker) -->
+      ${positionBlockHtml}
 
       <!-- Next Earnings Date Callout -->
       ${nextEarn ? `
@@ -2017,6 +2577,27 @@
     if (state.chartState.showSma50) drawMA(sma50, '#38BDF8');
     if (state.chartState.showSma200) drawMA(sma200, '#94A3B8');
 
+    // Average buy price reference line if held in Portfolio
+    const activeHold = state.activeStockSymbol ? getHolding(state.activeStockSymbol) : null;
+    if (activeHold && activeHold.avgPrice >= minP && activeHold.avgPrice <= maxP) {
+      const avgY = yAt(activeHold.avgPrice);
+      const colAccent = cs.getPropertyValue('--accent').trim() || '#818CF8';
+      ctx.save();
+      ctx.strokeStyle = colAccent;
+      ctx.lineWidth = 1.25;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.moveTo(padL, avgY);
+      ctx.lineTo(width - padR, avgY);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = colAccent;
+      ctx.font = '12px "IBM Plex Sans", sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText(`Avg ₹${fmtNum(activeHold.avgPrice, 0)}`, padL + 4, Math.max(padT + 12, avgY - 4));
+      ctx.restore();
+    }
+
     // Bottom date ticks
     ctx.fillStyle = colMuted;
     ctx.textAlign = 'left';
@@ -2058,7 +2639,7 @@
      12. NAVIGATION, DRAWERS & EVENT DELEGATION
      ========================================================================== */
   function switchView(viewName, updateHash = true) {
-    if (!['pulse', 'screener', 'results', 'earnings', 'notes'].includes(viewName)) return;
+    if (!['pulse', 'screener', 'portfolio', 'results', 'earnings', 'notes'].includes(viewName)) return;
     state.view = viewName;
 
     document.querySelectorAll('.view-section').forEach((sec) => {
@@ -2072,6 +2653,7 @@
       history.replaceState(null, '', `#/${viewName}`);
     }
     if (viewName === 'screener') renderScreener();
+    if (viewName === 'portfolio') renderPortfolioView();
     if (viewName === 'notes') renderNotesView();
   }
 
@@ -2085,7 +2667,7 @@
     if (state.activeStockSymbol) {
       closeStockPanel(false);
     }
-    const viewMatch = /^#\/(pulse|screener|results|earnings|notes)$/.exec(hash);
+    const viewMatch = /^#\/(pulse|screener|portfolio|results|earnings|notes)$/.exec(hash);
     if (viewMatch) {
       switchView(viewMatch[1], false);
     }
@@ -2281,6 +2863,47 @@
       e.target.value = '';
     });
 
+    // Portfolio form, autocomplete, sorting & export/import
+    const pfSymInput = document.getElementById('pf-symbol');
+    pfSymInput?.addEventListener('input', (e) => {
+      renderPortfolioAutocomplete(e.target.value);
+      updatePortfolioLtpHint(e.target.value);
+    });
+    document.getElementById('btn-pf-use-ltp')?.addEventListener('click', (e) => {
+      const val = e.currentTarget.dataset.ltpVal;
+      const priceIn = document.getElementById('pf-buy-price');
+      if (val && priceIn) priceIn.value = Number(val).toFixed(2);
+    });
+    document.getElementById('btn-pf-cancel-edit')?.addEventListener('click', cancelPortfolioEdit);
+    document.getElementById('portfolio-form')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const sym = document.getElementById('pf-symbol').value;
+      const qty = document.getElementById('pf-qty').value;
+      const price = document.getElementById('pf-buy-price').value;
+      const isEdit = Boolean(state.portfolioUi.editingSymbol);
+      if (upsertHolding(sym, qty, price, isEdit)) {
+        cancelPortfolioEdit();
+      }
+    });
+    document.querySelectorAll('#portfolio-table th.sortable').forEach((th) => {
+      th.addEventListener('click', () => {
+        const col = th.dataset.pfSort;
+        if (state.portfolioUi.sortBy === col) {
+          state.portfolioUi.sortDir = state.portfolioUi.sortDir === 'desc' ? 'asc' : 'desc';
+        } else {
+          state.portfolioUi.sortBy = col;
+          state.portfolioUi.sortDir = col === 'symbol' ? 'asc' : 'desc';
+        }
+        renderPortfolioView();
+      });
+    });
+    document.getElementById('btn-export-portfolio-csv')?.addEventListener('click', exportPortfolioCsv);
+    document.getElementById('btn-export-portfolio-json')?.addEventListener('click', exportNotesJson);
+    document.getElementById('input-import-portfolio')?.addEventListener('change', (e) => {
+      importNotesJson(e.target.files?.[0]);
+      e.target.value = '';
+    });
+
     // Stock panel backdrop + escape + hashchange
     document.getElementById('stock-panel-backdrop')?.addEventListener('click', () => closeStockPanel(true));
     window.addEventListener('hashchange', handleHashRoute);
@@ -2419,6 +3042,56 @@
         return;
       }
 
+      const pfPick = e.target.closest('[data-pf-pick]');
+      if (pfPick) {
+        const sym = pfPick.dataset.pfPick;
+        const symIn = document.getElementById('pf-symbol');
+        const list = document.getElementById('pf-autocomplete');
+        if (symIn) symIn.value = sym;
+        if (list) list.classList.remove('open');
+        updatePortfolioLtpHint(sym);
+        document.getElementById('pf-qty')?.focus();
+        return;
+      }
+
+      if (!e.target.closest('.autocomplete-wrap')) {
+        document.getElementById('pf-autocomplete')?.classList.remove('open');
+      }
+
+      const pfEdit = e.target.closest('[data-pf-edit]');
+      if (pfEdit) {
+        startPortfolioEdit(pfEdit.dataset.pfEdit);
+        return;
+      }
+
+      const pfRemove = e.target.closest('[data-pf-remove]');
+      if (pfRemove) {
+        removeHolding(pfRemove.dataset.pfRemove);
+        return;
+      }
+
+      if (e.target.closest('[data-panel-pf-toggle]')) {
+        const ed = document.getElementById('panel-pf-editor');
+        if (ed) ed.style.display = ed.style.display === 'none' ? 'block' : 'none';
+        return;
+      }
+
+      const panelPfSave = e.target.closest('[data-panel-pf-save]');
+      if (panelPfSave) {
+        const sym = panelPfSave.dataset.panelPfSave;
+        const exact = panelPfSave.dataset.exact === '1';
+        const qty = document.getElementById('panel-pf-qty')?.value;
+        const price = document.getElementById('panel-pf-price')?.value;
+        upsertHolding(sym, qty, price, exact);
+        return;
+      }
+
+      const panelPfRemove = e.target.closest('[data-panel-pf-remove]');
+      if (panelPfRemove) {
+        removeHolding(panelPfRemove.dataset.panelPfRemove);
+        return;
+      }
+
       const openStock = e.target.closest('[data-open-stock]');
       if (openStock && !e.target.closest('a') && !e.target.closest('.tip-btn')) {
         openStockPanel(openStock.dataset.openStock, true);
@@ -2443,6 +3116,7 @@
     syncThemeIcon();
     initTooltips();
     bindAllEvents();
+    renderPortfolioView();
     renderNotesView();
     loadAllData(false);
   }

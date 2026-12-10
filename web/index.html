@@ -48,6 +48,10 @@
           <span class="ic" data-icon="sliders"></span>
           <span>Screener</span>
         </button>
+        <button type="button" class="nav-tab" data-view="portfolio">
+          <span class="ic" data-icon="briefcase"></span>
+          <span>Portfolio</span>
+        </button>
         <button type="button" class="nav-tab" data-view="results">
           <span class="ic" data-icon="bar-chart-2"></span>
           <span>Results</span>
@@ -525,6 +529,154 @@
             <div id="notes-list" style="display:flex;flex-direction:column;gap:16px;"></div>
           </div>
         </section>
+
+        <!-- ==============================================================
+             VIEW 6: PORTFOLIO TRACKER
+             ============================================================== -->
+        <section id="view-portfolio" class="view-section" aria-label="Portfolio tracker">
+          <div class="section-head">
+            <div>
+              <h1 class="section-title">Portfolio</h1>
+              <div class="section-sub" id="portfolio-subtitle">Track holdings, live PnL, and open any position in the research terminal</div>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <button type="button" class="btn btn-sm" id="btn-export-portfolio-csv">
+                <span class="ic ic-sm" data-icon="download"></span>
+                <span>Export CSV</span>
+              </button>
+              <button type="button" class="btn btn-sm" id="btn-export-portfolio-json">
+                <span class="ic ic-sm" data-icon="download"></span>
+                <span>Backup JSON</span>
+              </button>
+              <label class="btn btn-sm" style="cursor:pointer;">
+                <span class="ic ic-sm" data-icon="upload"></span>
+                <span>Import JSON</span>
+                <input type="file" id="input-import-portfolio" accept="application/json" style="display:none;">
+              </label>
+            </div>
+          </div>
+
+          <div class="disclaimer-bar">
+            <span class="ic" data-icon="alert-triangle"></span>
+            <span>Holdings are stored locally in your browser. During market hours (9:15–15:30 IST), PnL updates automatically with delayed live prices.</span>
+          </div>
+
+          <!-- Portfolio Live Summary Strip -->
+          <div class="portfolio-kpi-grid num" id="portfolio-kpi-grid">
+            <div class="portfolio-kpi-card">
+              <div class="portfolio-kpi-label">
+                <span>Total invested</span>
+                <button type="button" class="tip-btn" data-tip="Total purchase cost across all holdings (Quantity × Average buy price)." aria-label="About total invested">
+                  <span class="ic ic-sm" data-icon="info"></span>
+                </button>
+              </div>
+              <div class="portfolio-kpi-val" id="pf-kpi-invested">₹0</div>
+              <div class="portfolio-kpi-sub muted" id="pf-kpi-count">0 holdings</div>
+            </div>
+
+            <div class="portfolio-kpi-card">
+              <div class="portfolio-kpi-label">
+                <span>Current value</span>
+                <button type="button" class="tip-btn" data-tip="Current market value using live delayed quotes during market hours or latest NSE closing price." aria-label="About current value">
+                  <span class="ic ic-sm" data-icon="info"></span>
+                </button>
+              </div>
+              <div class="portfolio-kpi-val" id="pf-kpi-current">₹0</div>
+              <div class="portfolio-kpi-sub muted" id="pf-kpi-mode">End of day</div>
+            </div>
+
+            <div class="portfolio-kpi-card">
+              <div class="portfolio-kpi-label">
+                <span>Total PnL</span>
+                <button type="button" class="tip-btn" data-tip="Unrealized profit or loss across your entire portfolio (Current value minus Total invested)." aria-label="About total PnL">
+                  <span class="ic ic-sm" data-icon="info"></span>
+                </button>
+              </div>
+              <div class="portfolio-kpi-val" id="pf-kpi-pnl">₹0</div>
+              <div class="portfolio-kpi-sub" id="pf-kpi-pnl-pct">0.00%</div>
+            </div>
+
+            <div class="portfolio-kpi-card">
+              <div class="portfolio-kpi-label">
+                <span>Day's PnL</span>
+                <button type="button" class="tip-btn" data-tip="Estimated profit or loss for the latest trading session based on each holding's daily percentage move." aria-label="About day PnL">
+                  <span class="ic ic-sm" data-icon="info"></span>
+                </button>
+              </div>
+              <div class="portfolio-kpi-val" id="pf-kpi-day">₹0</div>
+              <div class="portfolio-kpi-sub" id="pf-kpi-day-pct">0.00%</div>
+            </div>
+          </div>
+
+          <!-- Add / Edit Holding Card -->
+          <div class="card section-block">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px;flex-wrap:wrap;">
+              <h2 style="font-size:14px;font-weight:600;" id="pf-form-title">Add holding</h2>
+              <div style="display:flex;align-items:center;gap:8px;">
+                <span class="muted num" id="pf-ltp-hint" style="font-size:12px;"></span>
+                <button type="button" class="btn btn-sm btn-ghost" id="btn-pf-use-ltp" style="display:none;height:26px;">Use current price</button>
+                <button type="button" class="btn btn-sm btn-ghost" id="btn-pf-cancel-edit" style="display:none;height:26px;">Cancel edit</button>
+              </div>
+            </div>
+
+            <form id="portfolio-form" class="portfolio-form-grid" autocomplete="off">
+              <div class="form-field autocomplete-wrap" style="margin-bottom:0;">
+                <label for="pf-symbol">NSE stock symbol</label>
+                <input type="text" id="pf-symbol" class="input-ctrl" placeholder="Search symbol (e.g. RELIANCE, DIXON)" required>
+                <div class="autocomplete-list" id="pf-autocomplete"></div>
+              </div>
+
+              <div class="form-field" style="margin-bottom:0;">
+                <label for="pf-qty">Quantity</label>
+                <input type="number" id="pf-qty" class="input-ctrl num" placeholder="e.g. 25" min="0.0001" step="any" required>
+              </div>
+
+              <div class="form-field" style="margin-bottom:0;">
+                <label for="pf-buy-price">Avg buy price (₹)</label>
+                <input type="number" id="pf-buy-price" class="input-ctrl num" placeholder="e.g. 1320.50" min="0.01" step="any" required>
+              </div>
+
+              <button type="submit" class="btn btn-primary" id="btn-pf-submit">
+                <span class="ic ic-sm" data-icon="plus"></span>
+                <span>Add holding</span>
+              </button>
+            </form>
+          </div>
+
+          <!-- Sector Allocation Breakdown (hidden when empty) -->
+          <div class="card section-block" id="portfolio-alloc-card" style="display:none;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px;">
+              <h2 style="font-size:14px;font-weight:600;">Sector allocation</h2>
+              <span class="muted" style="font-size:12px;">Weighted by current market value</span>
+            </div>
+            <div class="alloc-bar" id="portfolio-alloc-bar"></div>
+            <div class="alloc-legend num" id="portfolio-alloc-legend"></div>
+          </div>
+
+          <!-- Holdings Table (Desktop) -->
+          <div class="table-wrap" id="portfolio-table-wrap">
+            <table class="data-table" id="portfolio-table">
+              <thead>
+                <tr>
+                  <th class="sortable" data-pf-sort="symbol">Stock</th>
+                  <th class="sortable num-col" data-pf-sort="qty">Qty</th>
+                  <th class="sortable num-col" data-pf-sort="avgPrice">Avg buy</th>
+                  <th class="sortable num-col" data-pf-sort="ltp">LTP</th>
+                  <th class="sortable num-col" data-pf-sort="invested">Invested</th>
+                  <th class="sortable num-col" data-pf-sort="current">Current value</th>
+                  <th class="sortable num-col" data-pf-sort="dayPnl">Day's PnL</th>
+                  <th class="sortable num-col sorted" data-pf-sort="pnl">Total PnL</th>
+                  <th class="sortable num-col" data-pf-sort="weight">Weight</th>
+                  <th class="num-col">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="portfolio-tbody"></tbody>
+            </table>
+          </div>
+
+          <!-- Holdings Cards (Mobile) -->
+          <div class="portfolio-cards" id="portfolio-cards"></div>
+        </section>
       </div>
 
       <footer class="app-footer">
@@ -543,6 +695,10 @@
     <button type="button" class="mobile-nav-btn" data-view="screener">
       <span class="ic" data-icon="sliders"></span>
       <span>Screener</span>
+    </button>
+    <button type="button" class="mobile-nav-btn" data-view="portfolio">
+      <span class="ic" data-icon="briefcase"></span>
+      <span>Portfolio</span>
     </button>
     <button type="button" class="mobile-nav-btn" data-view="results">
       <span class="ic" data-icon="bar-chart-2"></span>
