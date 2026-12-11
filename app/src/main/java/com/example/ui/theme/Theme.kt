@@ -1,10 +1,14 @@
 package com.example.ui.theme
 
+import android.app.Activity
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
 
 private val LightColorScheme = lightColorScheme(
     primary = LightBullishGreen,
@@ -60,13 +64,25 @@ private val DarkColorScheme = darkColorScheme(
 
 @Composable
 fun MarketEdgeTheme(
-    darkTheme: Boolean = false, // Defaults to Light theme as requested
+    darkTheme: Boolean = true,
     content: @Composable () -> Unit
 ) {
     val terminalColors = if (darkTheme) DarkTerminalColors else LightTerminalColors
     val colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme
 
     updateGlobalColors(terminalColors)
+
+    val view = LocalView.current
+    if (!view.isInEditMode) {
+        SideEffect {
+            val window = (view.context as? Activity)?.window
+            if (window != null) {
+                val controller = WindowCompat.getInsetsController(window, view)
+                controller.isAppearanceLightStatusBars = !darkTheme
+                controller.isAppearanceLightNavigationBars = !darkTheme
+            }
+        }
+    }
 
     CompositionLocalProvider(LocalTerminalColors provides terminalColors) {
         MaterialTheme(

@@ -1,5 +1,6 @@
 package com.example.marketedge.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -9,6 +10,8 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -22,6 +25,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.marketedge.ai.AiUiState
 import com.example.marketedge.data.MarketPulseData
+import com.example.marketedge.data.local.DashboardWidgetId
+import com.example.marketedge.data.local.DashboardWidgetItem
 import com.example.marketedge.data.local.RecentStockEntity
 import com.example.marketedge.data.local.SavedScreenerEntity
 import com.example.marketedge.data.local.WatchlistItemEntity
@@ -34,6 +39,10 @@ import com.example.ui.theme.*
 fun MarketPulseScreen(
     pulseData: MarketPulseData,
     allStocks: List<ScreenerStock>,
+    morningBriefing: MorningBriefing,
+    briefingAiState: BriefingAiState,
+    dashboardWidgets: List<DashboardWidgetItem>,
+    isLoadingSkeleton: Boolean,
     pipelineStatus: PipelineStatusState,
     aiMarketSummaryState: AiUiState,
     watchlistItems: List<WatchlistItemEntity>,
@@ -44,9 +53,14 @@ fun MarketPulseScreen(
     onSavedScreenerClick: (SavedScreenerEntity) -> Unit,
     onRunPipelineSync: () -> Unit,
     onOpenPipelineMonitor: () -> Unit,
+    onRefreshBriefing: () -> Unit,
     onRefreshAiSummary: () -> Unit,
+    onOpenEarningsTab: () -> Unit,
     onOpenAiCopilot: () -> Unit,
     onOpenSearch: () -> Unit,
+    onOpenCustomizeDashboard: () -> Unit,
+    onOpenKeyboardShortcuts: () -> Unit,
+    onResetDefaultWidgets: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var selectedBulletTag by remember { mutableStateOf<MarketTag?>(null) }
@@ -56,6 +70,10 @@ fun MarketPulseScreen(
         else pulseData.bullets.filter { it.tag == selectedBulletTag }
     }
 
+    val visibleWidgets = remember(dashboardWidgets) {
+        dashboardWidgets.filter { it.isVisible }.map { it.id }
+    }
+
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
@@ -63,150 +81,398 @@ fun MarketPulseScreen(
     ) {
         val isWideScreen = maxWidth >= 840.dp
 
-        if (isWideScreen) {
-            // DESKTOP / TABLET TWO-COLUMN DASHBOARD LAYOUT
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 20.dp, vertical = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-                // Left Column: Pipeline Monitor, AI Summary, Institutional Flows & Sector Heatmap
-                LazyColumn(
-                    modifier = Modifier
-                        .weight(1.1f)
-                        .fillMaxHeight(),
-                    contentPadding = PaddingValues(bottom = 32.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
-                    item {
-                        PipelineStatusStrip(
-                            status = pipelineStatus,
-                            onRunNow = onRunPipelineSync,
-                            onOpenMonitor = onOpenPipelineMonitor
-                        )
-                    }
-                    item {
-                        AiMarketSummaryCard(
-                            summaryState = aiMarketSummaryState,
-                            onRefreshSummary = onRefreshAiSummary,
-                            onOpenAiCopilot = onOpenAiCopilot
-                        )
-                    }
-                    item {
-                        SectorStrengthHeatmap(
-                            stocks = allStocks,
-                            onSectorClick = onSectorClick
-                        )
-                    }
-                    item {
-                        InstitutionalFlows(flows = pulseData.fiiDiiFlows)
-                    }
-                    item {
-                        FiiDiiFlowChart(flows = pulseData.fiiDiiFlows)
-                    }
-                }
-
-                // Right Column: Quick Discovery, Market Breadth & Market Bullets
-                LazyColumn(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight(),
-                    contentPadding = PaddingValues(bottom = 32.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
-                    item {
-                        QuickDiscoveryStrip(
-                            allStocks = allStocks,
-                            watchlistItems = watchlistItems,
-                            recentStocks = recentStocks,
-                            savedScreeners = savedScreeners,
-                            onStockClick = onStockClick,
-                            onSavedScreenerClick = onSavedScreenerClick,
-                            onOpenSearch = onOpenSearch
-                        )
-                    }
-                    item {
-                        MarketBreadthSection(breadth = pulseData.breadth)
-                    }
-                    item {
-                        BulletsHeader(
-                            totalCount = filteredBullets.size,
-                            bullets = pulseData.bullets,
-                            selectedTag = selectedBulletTag,
-                            onTagSelect = { selectedBulletTag = it }
-                        )
-                    }
-                    items(filteredBullets, key = { it.id }) { bullet ->
-                        BulletItemCard(bullet = bullet)
-                    }
-                }
-            }
-        } else {
-            // MOBILE / COMPACT VERTICAL DASHBOARD LAYOUT
+        if (isLoadingSkeleton) {
+            // Smooth Shimmer Skeleton Loading State during initial boot or manual sync
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 90.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 item {
-                    PipelineStatusStrip(
-                        status = pipelineStatus,
-                        onRunNow = onRunPipelineSync,
-                        onOpenMonitor = onOpenPipelineMonitor
+                    DashboardDeskActionBar(
+                        visibleCount = visibleWidgets.size,
+                        totalCount = dashboardWidgets.size,
+                        onOpenCustomize = onOpenCustomizeDashboard,
+                        onOpenShortcuts = onOpenKeyboardShortcuts
+                    )
+                }
+                item { DashboardCardSkeleton(titleLines = 3) }
+                item { DashboardCardSkeleton(titleLines = 2) }
+                item { DashboardCardSkeleton(titleLines = 2) }
+            }
+        } else if (visibleWidgets.isEmpty()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(20.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                TerminalEmptyState(
+                    icon = Icons.Default.DashboardCustomize,
+                    title = "All dashboard widgets are hidden",
+                    subtitle = "Your custom homepage desk currently has no active modules. Restore the default Bloomberg-style workspace or pick specific widgets.",
+                    accentColor = AmberGold,
+                    primaryActionLabel = "Restore Default Desk",
+                    onPrimaryAction = onResetDefaultWidgets,
+                    secondaryActionLabel = "Customize Widgets",
+                    onSecondaryAction = onOpenCustomizeDashboard
+                )
+            }
+        } else if (isWideScreen) {
+            // DESKTOP / TABLET TWO-COLUMN CUSTOMIZABLE DASHBOARD
+            val leftWidgetSet = setOf(
+                DashboardWidgetId.MORNING_BRIEFING,
+                DashboardWidgetId.PIPELINE_STATUS,
+                DashboardWidgetId.AI_SUMMARY,
+                DashboardWidgetId.SECTOR_HEATMAP,
+                DashboardWidgetId.FII_DII_FLOWS
+            )
+            val leftWidgets = visibleWidgets.filter { it in leftWidgetSet }
+            val rightWidgets = visibleWidgets.filter { it !in leftWidgetSet }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 20.dp, vertical = 10.dp)
+            ) {
+                DashboardDeskActionBar(
+                    visibleCount = visibleWidgets.size,
+                    totalCount = dashboardWidgets.size,
+                    onOpenCustomize = onOpenCustomizeDashboard,
+                    onOpenShortcuts = onOpenKeyboardShortcuts
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxSize(),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    LazyColumn(
+                        modifier = Modifier
+                            .weight(1.15f)
+                            .fillMaxHeight(),
+                        contentPadding = PaddingValues(bottom = 32.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        leftWidgets.forEach { widgetId ->
+                            item(key = "left_${widgetId.name}") {
+                                RenderDashboardWidget(
+                                    widgetId = widgetId,
+                                    pulseData = pulseData,
+                                    allStocks = allStocks,
+                                    morningBriefing = morningBriefing,
+                                    briefingAiState = briefingAiState,
+                                    pipelineStatus = pipelineStatus,
+                                    aiMarketSummaryState = aiMarketSummaryState,
+                                    watchlistItems = watchlistItems,
+                                    recentStocks = recentStocks,
+                                    savedScreeners = savedScreeners,
+                                    filteredBullets = filteredBullets,
+                                    selectedBulletTag = selectedBulletTag,
+                                    onBulletTagSelect = { selectedBulletTag = it },
+                                    onStockClick = onStockClick,
+                                    onSectorClick = onSectorClick,
+                                    onSavedScreenerClick = onSavedScreenerClick,
+                                    onRunPipelineSync = onRunPipelineSync,
+                                    onOpenPipelineMonitor = onOpenPipelineMonitor,
+                                    onRefreshBriefing = onRefreshBriefing,
+                                    onRefreshAiSummary = onRefreshAiSummary,
+                                    onOpenEarningsTab = onOpenEarningsTab,
+                                    onOpenAiCopilot = onOpenAiCopilot,
+                                    onOpenSearch = onOpenSearch
+                                )
+                            }
+                        }
+                    }
+
+                    if (rightWidgets.isNotEmpty()) {
+                        LazyColumn(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight(),
+                            contentPadding = PaddingValues(bottom = 32.dp),
+                            verticalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            rightWidgets.forEach { widgetId ->
+                                item(key = "right_${widgetId.name}") {
+                                    RenderDashboardWidget(
+                                        widgetId = widgetId,
+                                        pulseData = pulseData,
+                                        allStocks = allStocks,
+                                        morningBriefing = morningBriefing,
+                                        briefingAiState = briefingAiState,
+                                        pipelineStatus = pipelineStatus,
+                                        aiMarketSummaryState = aiMarketSummaryState,
+                                        watchlistItems = watchlistItems,
+                                        recentStocks = recentStocks,
+                                        savedScreeners = savedScreeners,
+                                        filteredBullets = filteredBullets,
+                                        selectedBulletTag = selectedBulletTag,
+                                        onBulletTagSelect = { selectedBulletTag = it },
+                                        onStockClick = onStockClick,
+                                        onSectorClick = onSectorClick,
+                                        onSavedScreenerClick = onSavedScreenerClick,
+                                        onRunPipelineSync = onRunPipelineSync,
+                                        onOpenPipelineMonitor = onOpenPipelineMonitor,
+                                        onRefreshBriefing = onRefreshBriefing,
+                                        onRefreshAiSummary = onRefreshAiSummary,
+                                        onOpenEarningsTab = onOpenEarningsTab,
+                                        onOpenAiCopilot = onOpenAiCopilot,
+                                        onOpenSearch = onOpenSearch
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            // MOBILE / COMPACT VERTICAL CUSTOMIZABLE DASHBOARD
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 90.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                item(key = "desk_toolbar") {
+                    DashboardDeskActionBar(
+                        visibleCount = visibleWidgets.size,
+                        totalCount = dashboardWidgets.size,
+                        onOpenCustomize = onOpenCustomizeDashboard,
+                        onOpenShortcuts = onOpenKeyboardShortcuts
                     )
                 }
 
-                item {
-                    AiMarketSummaryCard(
-                        summaryState = aiMarketSummaryState,
-                        onRefreshSummary = onRefreshAiSummary,
-                        onOpenAiCopilot = onOpenAiCopilot
+                visibleWidgets.forEach { widgetId ->
+                    item(key = "mobile_${widgetId.name}") {
+                        RenderDashboardWidget(
+                            widgetId = widgetId,
+                            pulseData = pulseData,
+                            allStocks = allStocks,
+                            morningBriefing = morningBriefing,
+                            briefingAiState = briefingAiState,
+                            pipelineStatus = pipelineStatus,
+                            aiMarketSummaryState = aiMarketSummaryState,
+                            watchlistItems = watchlistItems,
+                            recentStocks = recentStocks,
+                            savedScreeners = savedScreeners,
+                            filteredBullets = filteredBullets,
+                            selectedBulletTag = selectedBulletTag,
+                            onBulletTagSelect = { selectedBulletTag = it },
+                            onStockClick = onStockClick,
+                            onSectorClick = onSectorClick,
+                            onSavedScreenerClick = onSavedScreenerClick,
+                            onRunPipelineSync = onRunPipelineSync,
+                            onOpenPipelineMonitor = onOpenPipelineMonitor,
+                            onRefreshBriefing = onRefreshBriefing,
+                            onRefreshAiSummary = onRefreshAiSummary,
+                            onOpenEarningsTab = onOpenEarningsTab,
+                            onOpenAiCopilot = onOpenAiCopilot,
+                            onOpenSearch = onOpenSearch
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DashboardDeskActionBar(
+    visibleCount: Int,
+    totalCount: Int,
+    onOpenCustomize: () -> Unit,
+    onOpenShortcuts: () -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column {
+            Text(
+                text = "HOME DESK",
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Black,
+                letterSpacing = 1.sp,
+                color = TextPrimary
+            )
+            Text(
+                text = "$visibleCount/$totalCount widgets active",
+                fontSize = 9.sp,
+                fontFamily = FontFamily.Monospace,
+                color = TextTertiary
+            )
+        }
+
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Surface(
+                color = TerminalSurface,
+                shape = MarketRadius.Pill,
+                border = BorderStroke(1.dp, TerminalBorder),
+                modifier = Modifier
+                    .clickable { onOpenShortcuts() }
+                    .testTag("dashboard_shortcuts_button")
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Keyboard,
+                        contentDescription = "Keyboard shortcuts",
+                        tint = AmberGold,
+                        modifier = Modifier.size(13.dp)
+                    )
+                    Spacer(modifier = Modifier.width(5.dp))
+                    Text(
+                        text = "Shortcuts (?)",
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = TextSecondary
                     )
                 }
+            }
 
-                item {
-                    QuickDiscoveryStrip(
-                        allStocks = allStocks,
-                        watchlistItems = watchlistItems,
-                        recentStocks = recentStocks,
-                        savedScreeners = savedScreeners,
-                        onStockClick = onStockClick,
-                        onSavedScreenerClick = onSavedScreenerClick,
-                        onOpenSearch = onOpenSearch
+            Surface(
+                color = CyanRS.copy(alpha = 0.12f),
+                shape = MarketRadius.Pill,
+                border = BorderStroke(1.dp, CyanRS.copy(alpha = 0.4f)),
+                modifier = Modifier
+                    .clickable { onOpenCustomize() }
+                    .testTag("dashboard_customize_button")
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.DashboardCustomize,
+                        contentDescription = "Customize dashboard widgets",
+                        tint = CyanRS,
+                        modifier = Modifier.size(13.dp)
+                    )
+                    Spacer(modifier = Modifier.width(5.dp))
+                    Text(
+                        text = "Customize",
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = CyanRS
                     )
                 }
+            }
+        }
+    }
+}
 
-                item {
-                    SectorStrengthHeatmap(
-                        stocks = allStocks,
-                        onSectorClick = onSectorClick
+@Composable
+private fun RenderDashboardWidget(
+    widgetId: DashboardWidgetId,
+    pulseData: MarketPulseData,
+    allStocks: List<ScreenerStock>,
+    morningBriefing: MorningBriefing,
+    briefingAiState: BriefingAiState,
+    pipelineStatus: PipelineStatusState,
+    aiMarketSummaryState: AiUiState,
+    watchlistItems: List<WatchlistItemEntity>,
+    recentStocks: List<RecentStockEntity>,
+    savedScreeners: List<SavedScreenerEntity>,
+    filteredBullets: List<MarketBullet>,
+    selectedBulletTag: MarketTag?,
+    onBulletTagSelect: (MarketTag?) -> Unit,
+    onStockClick: (String) -> Unit,
+    onSectorClick: (String) -> Unit,
+    onSavedScreenerClick: (SavedScreenerEntity) -> Unit,
+    onRunPipelineSync: () -> Unit,
+    onOpenPipelineMonitor: () -> Unit,
+    onRefreshBriefing: () -> Unit,
+    onRefreshAiSummary: () -> Unit,
+    onOpenEarningsTab: () -> Unit,
+    onOpenAiCopilot: () -> Unit,
+    onOpenSearch: () -> Unit
+) {
+    when (widgetId) {
+        DashboardWidgetId.MORNING_BRIEFING -> {
+            MorningBriefingSection(
+                briefing = morningBriefing,
+                aiState = briefingAiState,
+                onRefreshBriefing = onRefreshBriefing,
+                onSectorClick = onSectorClick,
+                onStockClick = onStockClick,
+                onOpenEarningsTab = onOpenEarningsTab,
+                onOpenAiCopilot = onOpenAiCopilot
+            )
+        }
+
+        DashboardWidgetId.PIPELINE_STATUS -> {
+            PipelineStatusStrip(
+                status = pipelineStatus,
+                onRunNow = onRunPipelineSync,
+                onOpenMonitor = onOpenPipelineMonitor
+            )
+        }
+
+        DashboardWidgetId.AI_SUMMARY -> {
+            AiMarketSummaryCard(
+                summaryState = aiMarketSummaryState,
+                onRefreshSummary = onRefreshAiSummary,
+                onOpenAiCopilot = onOpenAiCopilot
+            )
+        }
+
+        DashboardWidgetId.QUICK_DISCOVERY -> {
+            QuickDiscoveryStrip(
+                allStocks = allStocks,
+                watchlistItems = watchlistItems,
+                recentStocks = recentStocks,
+                savedScreeners = savedScreeners,
+                onStockClick = onStockClick,
+                onSavedScreenerClick = onSavedScreenerClick,
+                onOpenSearch = onOpenSearch
+            )
+        }
+
+        DashboardWidgetId.SECTOR_HEATMAP -> {
+            SectorStrengthHeatmap(
+                stocks = allStocks,
+                onSectorClick = onSectorClick
+            )
+        }
+
+        DashboardWidgetId.FII_DII_FLOWS -> {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                InstitutionalFlows(flows = pulseData.fiiDiiFlows)
+                FiiDiiFlowChart(flows = pulseData.fiiDiiFlows)
+            }
+        }
+
+        DashboardWidgetId.MARKET_BREADTH -> {
+            MarketBreadthSection(breadth = pulseData.breadth)
+        }
+
+        DashboardWidgetId.MARKET_PULSE_FEED -> {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                BulletsHeader(
+                    totalCount = filteredBullets.size,
+                    bullets = pulseData.bullets,
+                    selectedTag = selectedBulletTag,
+                    onTagSelect = onBulletTagSelect
+                )
+                if (filteredBullets.isEmpty()) {
+                    TerminalEmptyState(
+                        icon = Icons.Default.FilterListOff,
+                        title = "No takeaways in this category",
+                        subtitle = "No market pulse notes matched the selected filter tag.",
+                        accentColor = CyanRS,
+                        primaryActionLabel = "Show All Signals",
+                        onPrimaryAction = { onBulletTagSelect(null) }
                     )
-                }
-
-                item {
-                    InstitutionalFlows(flows = pulseData.fiiDiiFlows)
-                }
-
-                item {
-                    FiiDiiFlowChart(flows = pulseData.fiiDiiFlows)
-                }
-
-                item {
-                    MarketBreadthSection(breadth = pulseData.breadth)
-                }
-
-                item {
-                    BulletsHeader(
-                        totalCount = filteredBullets.size,
-                        bullets = pulseData.bullets,
-                        selectedTag = selectedBulletTag,
-                        onTagSelect = { selectedBulletTag = it }
-                    )
-                }
-
-                items(filteredBullets, key = { it.id }) { bullet ->
-                    BulletItemCard(bullet = bullet)
+                } else {
+                    filteredBullets.forEach { bullet ->
+                        BulletItemCard(bullet = bullet)
+                    }
                 }
             }
         }

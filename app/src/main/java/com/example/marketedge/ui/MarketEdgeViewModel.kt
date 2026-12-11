@@ -49,6 +49,8 @@ enum class ScreenerViewMode(val label: String) {
 class MarketEdgeViewModel(application: Application) : AndroidViewModel(application) {
 
     private val db = AppDatabase.getInstance(application)
+    private val dashboardPrefs = DashboardPreferences(application)
+    private val geminiRepo = com.example.marketedge.ai.GeminiResearchRepository()
     private val thesisDao = db.thesisNoteDao()
     private val auditDao = db.pipelineAuditDao()
     private val snapshotDao = db.cachedSnapshotDao()
@@ -58,11 +60,24 @@ class MarketEdgeViewModel(application: Application) : AndroidViewModel(applicati
 
     private val pipelineCoordinator = MarketPipelineCoordinator(
         auditDao = auditDao,
-        snapshotDao = snapshotDao
+        snapshotDao = snapshotDao,
+        geminiRepo = geminiRepo
     )
 
-    private val _isDarkTheme = MutableStateFlow(true) // Polished terminal dark theme by default
+    private val _isDarkTheme = MutableStateFlow(dashboardPrefs.loadDarkTheme())
     val isDarkTheme: StateFlow<Boolean> = _isDarkTheme.asStateFlow()
+
+    private val _dashboardWidgets = MutableStateFlow(dashboardPrefs.loadWidgetLayout())
+    val dashboardWidgets: StateFlow<List<DashboardWidgetItem>> = _dashboardWidgets.asStateFlow()
+
+    private val _isCustomizeDashboardOpen = MutableStateFlow(false)
+    val isCustomizeDashboardOpen: StateFlow<Boolean> = _isCustomizeDashboardOpen.asStateFlow()
+
+    private val _isShortcutsDialogOpen = MutableStateFlow(false)
+    val isShortcutsDialogOpen: StateFlow<Boolean> = _isShortcutsDialogOpen.asStateFlow()
+
+    private val _isDashboardRefreshing = MutableStateFlow(true)
+    val isDashboardRefreshing: StateFlow<Boolean> = _isDashboardRefreshing.asStateFlow()
 
     private val _currentTab = MutableStateFlow(TerminalTab.PULSE)
     val currentTab: StateFlow<TerminalTab> = _currentTab.asStateFlow()
@@ -82,6 +97,11 @@ class MarketEdgeViewModel(application: Application) : AndroidViewModel(applicati
     // Market Pulse
     private val _pulseData = MutableStateFlow(MarketRepository.getMarketPulse())
     val pulseData: StateFlow<MarketPulseData> = _pulseData.asStateFlow()
+
+    // Bloomberg-style Morning Briefing AI editorial state
+    private val _briefingAiNarrative = MutableStateFlow<MorningBriefingAiNarrative?>(null)
+    private val _briefingAiState = MutableStateFlow<BriefingAiState>(BriefingAiState.Idle)
+    val briefingAiState: StateFlow<BriefingAiState> = _briefingAiState.asStateFlow()
 
     // Real-Time 1-Second Streaming Engine State
     private val _isLiveStreaming = MutableStateFlow(false)
@@ -266,6 +286,33 @@ class MarketEdgeViewModel(application: Application) : AndroidViewModel(applicati
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    // Derived Bloomberg-Style Morning Briefing (instantly populated from live telemetry + AI overlay)
+    val morningBriefing: StateFlow<MorningBriefing> = combine(
+        _pulseData,
+        _screenerStocks,
+        _earningsResults,
+        _upcomingEarnings,
+        _briefingAiNarrative
+    ) { pulse, stocks, earnings, upcoming, aiNarrative ->
+        MorningBriefingGenerator.buildBaseline(
+            pulse = pulse,
+            stocks = stocks,
+            earnings = earnings,
+            upcomingEarnings = upcoming,
+            aiNarrative = aiNarrative
+        )
+    }.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5000),
+        MorningBriefingGenerator.buildBaseline(
+            pulse = MarketRepository.getMarketPulse(),
+            stocks = MarketRepository.getScreenerStocks(),
+            earnings = MarketRepository.getEarningsResults(),
+            upcomingEarnings = MarketRepository.getUpcomingEarnings(),
+            aiNarrative = null
+        )
+    )
+
     init {
         startStreamingEngine()
         startScheduledCronLoop()
@@ -274,13 +321,21 @@ class MarketEdgeViewModel(application: Application) : AndroidViewModel(applicati
 
     private fun runInitialValidationSync() {
         viewModelScope.launch {
-            // Initial boot validation & cache persistence without blocking UI
-            pipelineCoordinator.executeCycle(
-                triggerType = "BOOT",
-                simulateSourceFailure = false,
-                generateAiSummary = false,
-                onBundlePublished = ::publishValidatedBundle
-            )
+            _isDashboardRefreshing.value = true
+            try {
+                // Brief skeleton reveal while running boot validation & cache persistence
+                delay(320)
+                pipelineCoordinator.executeCycle(
+                    triggerType = "BOOT",
+                    simulateSourceFailure = false,
+                    generateAiSummary = false,
+                    onBundlePublished = ::publishValidatedBundle
+                )
+            } finally {
+                _isDashboardRefreshing.value = false
+            }
+            // Automatically generate the Bloomberg-style Morning Briefing AI narrative
+            refreshMorningBriefing()
         }
     }
 
@@ -341,6 +396,75 @@ class MarketEdgeViewModel(application: Application) : AndroidViewModel(applicati
         }
     }
 
+    // Morning Briefing AI Refresh (Firebase AI Logic structured JSON)
+    fun refreshMorningBriefing() {
+        if (_briefingAiState.value is BriefingAiState.Generating) return
+        viewModelScope.launch {
+            _briefingAiState.value = BriefingAiState.Generating
+            try {
+                val narrative = geminiRepo.generateMorningBriefingNarrative(
+                    pulse = _pulseData.value,
+                    stocks = _screenerStocks.value,
+                    earnings = _earningsResults.value
+                )
+                _briefingAiNarrative.value = narrative
+                val updatedLabel = java.text.SimpleDateFormat("HH:mm", java.util.Locale.ENGLISH).format(java.util.Date())
+                _briefingAiState.value = BriefingAiState.Enhanced(updatedLabel)
+            } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
+                android.util.Log.e("MarketEdgeVM", "Morning briefing AI timed out", e)
+                _briefingAiState.value = BriefingAiState.Error("Request timed out — showing live quantitative brief.")
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.e("MarketEdgeVM", "Morning briefing AI failed", e)
+                _briefingAiState.value = BriefingAiState.Error(
+                    e.localizedMessage ?: "Unable to fetch AI desk note."
+                )
+            }
+        }
+    }
+
+    // Customizable Dashboard Widgets & Shortcut Modals
+    fun setCustomizeDashboardOpen(open: Boolean) {
+        _isCustomizeDashboardOpen.value = open
+    }
+
+    fun setShortcutsDialogOpen(open: Boolean) {
+        _isShortcutsDialogOpen.value = open
+    }
+
+    fun toggleDashboardWidget(id: DashboardWidgetId) {
+        val updated = _dashboardWidgets.value.map { item ->
+            if (item.id == id) item.copy(isVisible = !item.isVisible) else item
+        }
+        _dashboardWidgets.value = updated
+        dashboardPrefs.saveWidgetLayout(updated)
+    }
+
+    fun moveDashboardWidget(id: DashboardWidgetId, delta: Int) {
+        val current = _dashboardWidgets.value.toMutableList()
+        val idx = current.indexOfFirst { it.id == id }
+        if (idx == -1) return
+        val target = (idx + delta).coerceIn(0, current.lastIndex)
+        if (target == idx) return
+        val item = current.removeAt(idx)
+        current.add(target, item)
+        _dashboardWidgets.value = current
+        dashboardPrefs.saveWidgetLayout(current)
+    }
+
+    fun applyCompactDashboardPreset() {
+        val compact = DashboardPreferences.compactFocusLayout()
+        _dashboardWidgets.value = compact
+        dashboardPrefs.saveWidgetLayout(compact)
+    }
+
+    fun resetDashboardWidgets() {
+        val defaults = DashboardPreferences.defaultLayout()
+        _dashboardWidgets.value = defaults
+        dashboardPrefs.saveWidgetLayout(defaults)
+    }
+
     // Pipeline Controls
     fun setPipelineMonitorOpen(open: Boolean) {
         _isPipelineMonitorOpen.value = open
@@ -360,12 +484,18 @@ class MarketEdgeViewModel(application: Application) : AndroidViewModel(applicati
 
     fun triggerManualPipelineSync(simulateFailure: Boolean = false) {
         viewModelScope.launch {
-            pipelineCoordinator.executeCycle(
-                triggerType = if (simulateFailure) "FAILOVER_TEST" else "MANUAL",
-                simulateSourceFailure = simulateFailure,
-                generateAiSummary = !simulateFailure && pipelineStatus.value.autoAiSummaryEnabled,
-                onBundlePublished = ::publishValidatedBundle
-            )
+            if (!simulateFailure) _isDashboardRefreshing.value = true
+            try {
+                if (!simulateFailure) delay(280)
+                pipelineCoordinator.executeCycle(
+                    triggerType = if (simulateFailure) "FAILOVER_TEST" else "MANUAL",
+                    simulateSourceFailure = simulateFailure,
+                    generateAiSummary = !simulateFailure && pipelineStatus.value.autoAiSummaryEnabled,
+                    onBundlePublished = ::publishValidatedBundle
+                )
+            } finally {
+                _isDashboardRefreshing.value = false
+            }
         }
     }
 
@@ -436,6 +566,32 @@ class MarketEdgeViewModel(application: Application) : AndroidViewModel(applicati
 
     fun updateSearchQuery(query: String) {
         _globalSearchQuery.value = query
+    }
+
+    fun dismissActiveOverlaysOrBack(): Boolean {
+        return when {
+            _isShortcutsDialogOpen.value -> {
+                _isShortcutsDialogOpen.value = false
+                true
+            }
+            _isCustomizeDashboardOpen.value -> {
+                _isCustomizeDashboardOpen.value = false
+                true
+            }
+            _isPipelineMonitorOpen.value -> {
+                _isPipelineMonitorOpen.value = false
+                true
+            }
+            _isSearchOpen.value -> {
+                setSearchOpen(false)
+                true
+            }
+            _selectedStock.value != null -> {
+                closeStockDetail()
+                true
+            }
+            else -> false
+        }
     }
 
     // Watchlist Actions
@@ -540,11 +696,14 @@ class MarketEdgeViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     fun toggleTheme() {
-        _isDarkTheme.value = !_isDarkTheme.value
+        val next = !_isDarkTheme.value
+        _isDarkTheme.value = next
+        dashboardPrefs.saveDarkTheme(next)
     }
 
     fun refreshAll() {
         triggerManualPipelineSync(simulateFailure = false)
+        refreshMorningBriefing()
     }
 
     fun saveThesis(

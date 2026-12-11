@@ -541,44 +541,27 @@ fun RsScreenerScreen(
         // Empty state when search or filter returns zero matches
         if (displayedStocks.isEmpty()) {
             item {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 40.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(
-                            imageVector = Icons.Default.SearchOff,
-                            contentDescription = "No results",
-                            tint = TextTertiary,
-                            modifier = Modifier.size(42.dp)
-                        )
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Text(
-                            text = "No matching stocks found",
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = TextPrimary
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = "Try adjusting your search query, sector, or preset filter.",
-                            fontSize = 11.sp,
-                            color = TextSecondary
-                        )
-                        Spacer(modifier = Modifier.height(12.dp))
-                        OutlinedButton(
-                            onClick = {
-                                inlineSearchQuery = ""
-                                onResetAllFilters()
-                            },
-                            border = androidx.compose.foundation.BorderStroke(1.dp, CyanRS)
-                        ) {
-                            Text("Reset All Filters", fontSize = 11.sp, color = CyanRS)
-                        }
+                TerminalEmptyState(
+                    icon = Icons.Default.SearchOff,
+                    title = "No matching Nifty 500 setups",
+                    subtitle = if (watchlistOnly) {
+                        "None of your watchlisted stocks match the active RS or sector criteria."
+                    } else {
+                        "No stocks matched your current combination of search, sector, and RS momentum filters."
+                    },
+                    accentColor = CyanRS,
+                    primaryActionLabel = "Reset All Filters",
+                    onPrimaryAction = {
+                        inlineSearchQuery = ""
+                        onResetAllFilters()
+                    },
+                    secondaryActionLabel = "Super Leaders (RS≥95)",
+                    onSecondaryAction = {
+                        inlineSearchQuery = ""
+                        onResetAllFilters()
+                        onPresetSelect(ScreenerPreset.SUPER_LEADERS)
                     }
-                }
+                )
             }
         } else when (viewMode) {
             ScreenerViewMode.HEATMAP -> {

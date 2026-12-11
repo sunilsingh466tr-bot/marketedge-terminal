@@ -112,25 +112,32 @@ fun AiMarketSummaryCard(
             }
 
             is AiUiState.Loading -> {
-                Row(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(MarketRadius.Md)
                         .background(TerminalCard)
                         .padding(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(15.dp),
-                        strokeWidth = 2.dp,
-                        color = CyanRS
-                    )
-                    Text(
-                        text = "Synthesizing market breadth, FII/DII flows & RS leaders…",
-                        fontSize = 11.sp,
-                        color = TextSecondary
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(13.dp),
+                            strokeWidth = 2.dp,
+                            color = CyanRS
+                        )
+                        Text(
+                            text = "Synthesizing market breadth, FII/DII flows & RS leaders…",
+                            fontSize = 10.sp,
+                            color = TextSecondary
+                        )
+                    }
+                    ShimmerSkeletonBox(modifier = Modifier.fillMaxWidth().height(11.dp))
+                    ShimmerSkeletonBox(modifier = Modifier.fillMaxWidth(0.92f).height(11.dp))
+                    ShimmerSkeletonBox(modifier = Modifier.fillMaxWidth(0.74f).height(11.dp))
                 }
             }
 

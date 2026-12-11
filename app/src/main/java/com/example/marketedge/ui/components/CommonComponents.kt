@@ -162,21 +162,27 @@ fun TerminalHeader(
                     )
                 }
                 Spacer(modifier = Modifier.width(6.dp))
-                // Theme Toggle Icon Button
+                // Animated Dark / Light Theme Toggle Icon Button
                 IconButton(
                     onClick = onToggleTheme,
                     modifier = Modifier
                         .size(38.dp)
                         .clip(RoundedCornerShape(8.dp))
                         .background(TerminalCard)
+                        .border(1.dp, AmberGold.copy(alpha = 0.3f), RoundedCornerShape(8.dp))
                         .testTag("header_theme_toggle_button")
                 ) {
-                    Icon(
-                        imageVector = if (isDarkTheme) Icons.Default.LightMode else Icons.Default.DarkMode,
-                        contentDescription = if (isDarkTheme) "Switch to Light Theme" else "Switch to Dark Theme",
-                        tint = AmberGold,
-                        modifier = Modifier.size(19.dp)
-                    )
+                    androidx.compose.animation.AnimatedContent(
+                        targetState = isDarkTheme,
+                        label = "theme_icon_toggle"
+                    ) { dark ->
+                        Icon(
+                            imageVector = if (dark) Icons.Default.LightMode else Icons.Default.DarkMode,
+                            contentDescription = if (dark) "Switch to Light Theme" else "Switch to Dark Theme",
+                            tint = AmberGold,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
                 }
                 Spacer(modifier = Modifier.width(6.dp))
                 IconButton(

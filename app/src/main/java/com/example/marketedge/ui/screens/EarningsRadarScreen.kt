@@ -113,12 +113,25 @@ fun EarningsRadarScreen(
                         }
                     }
 
-                    items(results, key = { it.symbol }) { result ->
-                        EarningsResultCard(
-                            result = result,
-                            onAskAi = { onAskAiAboutEarnings(result.symbol) },
-                            onClick = { onStockClick(result.symbol) }
-                        )
+                    if (results.isEmpty()) {
+                        item {
+                            com.example.marketedge.ui.components.TerminalEmptyState(
+                                icon = Icons.Default.CalendarToday,
+                                title = "No earnings results for \"$activeFilter\"",
+                                subtitle = "No tracked quarterly filings matched this verdict filter in the current snapshot.",
+                                accentColor = CyanRS,
+                                primaryActionLabel = "Show All Results",
+                                onPrimaryAction = { onFilterSelect("All") }
+                            )
+                        }
+                    } else {
+                        items(results, key = { it.symbol }) { result ->
+                            EarningsResultCard(
+                                result = result,
+                                onAskAi = { onAskAiAboutEarnings(result.symbol) },
+                                onClick = { onStockClick(result.symbol) }
+                            )
+                        }
                     }
                 }
             }
@@ -202,12 +215,25 @@ fun EarningsRadarScreen(
                             )
                         }
 
-                        items(results, key = { it.symbol }) { result ->
-                            EarningsResultCard(
-                                result = result,
-                                onAskAi = { onAskAiAboutEarnings(result.symbol) },
-                                onClick = { onStockClick(result.symbol) }
-                            )
+                        if (results.isEmpty()) {
+                            item {
+                                com.example.marketedge.ui.components.TerminalEmptyState(
+                                    icon = Icons.Default.CalendarToday,
+                                    title = "No earnings results for \"$activeFilter\"",
+                                    subtitle = "Switch back to All to inspect every published quarterly filing and reaction.",
+                                    accentColor = CyanRS,
+                                    primaryActionLabel = "Show All Results",
+                                    onPrimaryAction = { onFilterSelect("All") }
+                                )
+                            }
+                        } else {
+                            items(results, key = { it.symbol }) { result ->
+                                EarningsResultCard(
+                                    result = result,
+                                    onAskAi = { onAskAiAboutEarnings(result.symbol) },
+                                    onClick = { onStockClick(result.symbol) }
+                                )
+                            }
                         }
                     }
 
@@ -238,12 +264,25 @@ fun EarningsRadarScreen(
                             )
                         }
 
-                        items(results, key = { it.symbol }) { result ->
-                            EarningsResultCard(
-                                result = result,
-                                onAskAi = { onAskAiAboutEarnings(result.symbol) },
-                                onClick = { onStockClick(result.symbol) }
-                            )
+                        if (results.isEmpty()) {
+                            item {
+                                com.example.marketedge.ui.components.TerminalEmptyState(
+                                    icon = Icons.Default.CalendarToday,
+                                    title = "No earnings results for \"$activeFilter\"",
+                                    subtitle = "Reset the earnings filter to view all quarterly results.",
+                                    accentColor = CyanRS,
+                                    primaryActionLabel = "Show All Results",
+                                    onPrimaryAction = { onFilterSelect("All") }
+                                )
+                            }
+                        } else {
+                            items(results, key = { it.symbol }) { result ->
+                                EarningsResultCard(
+                                    result = result,
+                                    onAskAi = { onAskAiAboutEarnings(result.symbol) },
+                                    onClick = { onStockClick(result.symbol) }
+                                )
+                            }
                         }
                     }
                 }

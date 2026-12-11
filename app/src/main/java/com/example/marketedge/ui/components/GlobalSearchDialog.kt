@@ -216,22 +216,32 @@ fun GlobalSearchDialog(
                 ) {
                     if (displayList.isEmpty()) {
                         item {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 24.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = when (activeTab) {
-                                        SearchDiscoveryTab.WATCHLIST -> "Star any stock to pin it to your Watchlist."
-                                        SearchDiscoveryTab.RECENT -> "Stocks you inspect will appear here for 1-tap access."
-                                        else -> "No matching companies found."
-                                    },
-                                    fontSize = 11.sp,
-                                    color = TextSecondary
-                                )
-                            }
+                            TerminalEmptyState(
+                                icon = when {
+                                    query.isNotBlank() -> Icons.Default.SearchOff
+                                    activeTab == SearchDiscoveryTab.WATCHLIST -> Icons.Default.StarBorder
+                                    activeTab == SearchDiscoveryTab.RECENT -> Icons.Default.History
+                                    else -> Icons.Default.SearchOff
+                                },
+                                title = when {
+                                    query.isNotBlank() -> "No matches for \"$query\""
+                                    activeTab == SearchDiscoveryTab.WATCHLIST -> "Your watchlist is empty"
+                                    activeTab == SearchDiscoveryTab.RECENT -> "No recently viewed stocks"
+                                    else -> "No stocks available"
+                                },
+                                subtitle = when {
+                                    query.isNotBlank() -> "Try searching by NSE ticker (e.g. DIXON, BEL), sector name, or chart pattern."
+                                    activeTab == SearchDiscoveryTab.WATCHLIST -> "Tap the star on any stock card to pin high-conviction ideas here."
+                                    activeTab == SearchDiscoveryTab.RECENT -> "Stocks you inspect across Pulse, Screener, or Earnings will appear here."
+                                    else -> "Switch tabs to browse top RS leaders."
+                                },
+                                accentColor = if (activeTab == SearchDiscoveryTab.WATCHLIST) AmberGold else CyanRS,
+                                primaryActionLabel = if (query.isNotBlank()) "Clear Search" else "Browse RS ≥ 95",
+                                onPrimaryAction = {
+                                    if (query.isNotBlank()) onQueryChange("")
+                                    else activeTab = SearchDiscoveryTab.LEADERS
+                                }
+                            )
                         }
                     } else {
                         items(displayList, key = { it.symbol }) { stock ->

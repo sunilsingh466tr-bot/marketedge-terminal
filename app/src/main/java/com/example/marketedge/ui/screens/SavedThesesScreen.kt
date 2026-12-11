@@ -30,6 +30,8 @@ fun SavedThesesScreen(
     theses: List<ThesisNoteEntity>,
     onSelectStock: (String) -> Unit,
     onDeleteThesis: (String) -> Unit,
+    onExploreScreener: () -> Unit = {},
+    onOpenSearch: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val dateFormat = SimpleDateFormat("dd MMM yyyy, HH:mm", Locale.getDefault())
@@ -67,33 +69,16 @@ fun SavedThesesScreen(
 
         if (theses.isEmpty()) {
             item {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 48.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.NoteAlt,
-                        contentDescription = null,
-                        tint = TextTertiary,
-                        modifier = Modifier.size(48.dp)
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Text(
-                        text = "No saved stock research notes yet.",
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = TextPrimary
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = "Open any stock from the RS Screener or Search to write your conviction thesis.",
-                        fontSize = 11.sp,
-                        color = TextSecondary,
-                        modifier = Modifier.padding(horizontal = 24.dp)
-                    )
-                }
+                com.example.marketedge.ui.components.TerminalEmptyState(
+                    icon = Icons.Default.NoteAlt,
+                    title = "No investment theses saved yet",
+                    subtitle = "Capture your conviction notes, key catalysts, valuation targets, and risk triggers on any Nifty 500 stock.",
+                    accentColor = AmberGold,
+                    primaryActionLabel = "Explore RS Screener",
+                    onPrimaryAction = onExploreScreener,
+                    secondaryActionLabel = "Search Stock",
+                    onSecondaryAction = onOpenSearch
+                )
             }
         } else {
             items(theses, key = { it.symbol }) { thesis ->

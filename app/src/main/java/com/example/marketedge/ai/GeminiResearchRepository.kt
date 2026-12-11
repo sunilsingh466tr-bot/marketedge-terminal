@@ -3,13 +3,18 @@ package com.example.marketedge.ai
 import android.util.Log
 import com.example.marketedge.data.MarketPulseData
 import com.example.marketedge.data.local.ThesisNoteEntity
+import com.example.marketedge.model.BriefingRegime
+import com.example.marketedge.model.BriefingRisk
 import com.example.marketedge.model.EarningsResult
+import com.example.marketedge.model.MorningBriefingAiNarrative
+import com.example.marketedge.model.RiskSeverity
 import com.example.marketedge.model.ScreenerStock
 import com.google.firebase.Firebase
 import com.google.firebase.ai.GenerativeModel
 import com.google.firebase.ai.ai
 import com.google.firebase.ai.type.QuotaExceededException
 import com.google.firebase.ai.type.RequestTimeoutException
+import com.google.firebase.ai.type.Schema
 import com.google.firebase.ai.type.ServerException
 import com.google.firebase.ai.type.ThinkingLevel
 import com.google.firebase.ai.type.content
@@ -20,6 +25,7 @@ import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withTimeout
+import org.json.JSONObject
 
 private const val TAG = "GeminiResearchRepo"
 private const val PRIMARY_MODEL_NAME = "gemini-4-hydrogen"
@@ -57,12 +63,66 @@ class GeminiResearchRepository {
         content { text(SYSTEM_PROMPT.trimIndent()) }
     }
 
+    private val morningBriefingSchema by lazy {
+        Schema.obj(
+            properties = mapOf(
+                "regime" to Schema.enumeration(
+                    values = listOf("CONSTRUCTIVE", "SELECTIVE", "CAUTIOUS"),
+                    description = "Overall market regime classification"
+                ),
+                "outlookHeadline" to Schema.string(
+                    description = "Punchy Bloomberg-style morning desk headline under 14 words"
+                ),
+                "outlookSummary" to Schema.string(
+                    description = "2 concise sentences on Nifty 50/500 tape, breadth, and leadership"
+                ),
+                "fiiDiiStance" to Schema.string(
+                    description = "Short 2-3 word institutional flow tag such as DII ABSORPTION or SYNCHRONIZED BUYING"
+                ),
+                "fiiDiiInterpretation" to Schema.string(
+                    description = "1-2 crisp sentences interpreting latest FII vs DII cash flow dynamics in ₹ Cr"
+                ),
+                "keyRisks" to Schema.array(
+                    items = Schema.obj(
+                        properties = mapOf(
+                            "title" to Schema.string(description = "Short risk headline (3-5 words)"),
+                            "severity" to Schema.enumeration(
+                                values = listOf("HIGH", "MEDIUM", "WATCH"),
+                                description = "Risk urgency tier"
+                            ),
+                            "detail" to Schema.string(description = "Single sentence explaining the risk from the telemetry")
+                        )
+                    ),
+                    description = "2 to 3 key market or portfolio risk watchpoints"
+                ),
+                "earningsSummary" to Schema.string(
+                    description = "1-2 sentences summarizing quarterly earnings beat/miss momentum and key watchpoints"
+                )
+            )
+        )
+    }
+
     private fun createModel(modelName: String, level: ThinkingLevel): GenerativeModel =
         Firebase.ai.generativeModel(
             modelName = modelName,
             generationConfig = generationConfig {
                 temperature = 0.35f
                 maxOutputTokens = 2048
+                thinkingConfig = thinkingConfig {
+                    thinkingLevel = level
+                }
+            },
+            systemInstruction = sharedSystemInstruction
+        )
+
+    private fun createBriefingModel(modelName: String, level: ThinkingLevel): GenerativeModel =
+        Firebase.ai.generativeModel(
+            modelName = modelName,
+            generationConfig = generationConfig {
+                temperature = 0.25f
+                responseMimeType = "application/json"
+                responseSchema = morningBriefingSchema
+                maxOutputTokens = 4096
                 thinkingConfig = thinkingConfig {
                     thinkingLevel = level
                 }
@@ -77,6 +137,14 @@ class GeminiResearchRepository {
 
     private val fallbackModel by lazy {
         createModel(modelName = FALLBACK_MODEL_NAME, level = ThinkingLevel.MINIMAL)
+    }
+
+    private val primaryBriefingModel by lazy {
+        createBriefingModel(modelName = PRIMARY_MODEL_NAME, level = ThinkingLevel.LOW)
+    }
+
+    private val fallbackBriefingModel by lazy {
+        createBriefingModel(modelName = FALLBACK_MODEL_NAME, level = ThinkingLevel.MINIMAL)
     }
 
     private fun isTransientAiFailure(e: Exception): Boolean {
@@ -95,10 +163,12 @@ class GeminiResearchRepository {
     }
 
     private suspend fun <T> runWithFallback(
+        primary: GenerativeModel = primaryModel,
+        fallback: GenerativeModel = fallbackModel,
         block: suspend (GenerativeModel, String) -> T
     ): T {
         try {
-            return withTimeout(PRIMARY_TIMEOUT_MS) { block(primaryModel, PRIMARY_MODEL_NAME) }
+            return withTimeout(PRIMARY_TIMEOUT_MS) { block(primary, PRIMARY_MODEL_NAME) }
         } catch (e: TimeoutCancellationException) {
             currentCoroutineContext().ensureActive()
             Log.w(TAG, "Primary model ($PRIMARY_MODEL_NAME) timed out after ${PRIMARY_TIMEOUT_MS}ms; falling back", e)
@@ -110,7 +180,7 @@ class GeminiResearchRepository {
             }
             Log.w(TAG, "Primary model ($PRIMARY_MODEL_NAME) hit transient error; falling back", e)
         }
-        return withTimeout(FALLBACK_TIMEOUT_MS) { block(fallbackModel, FALLBACK_MODEL_NAME) }
+        return withTimeout(FALLBACK_TIMEOUT_MS) { block(fallback, FALLBACK_MODEL_NAME) }
     }
 
     /**
@@ -135,6 +205,73 @@ class GeminiResearchRepository {
             }
             accumulated.toString()
         }
+    }
+
+    /**
+     * Generates a structured Bloomberg-style Morning Briefing editorial overlay via
+     * Firebase AI Logic (`responseSchema`) with streaming accumulation and failover.
+     */
+    suspend fun generateMorningBriefingNarrative(
+        pulse: MarketPulseData,
+        stocks: List<ScreenerStock>,
+        earnings: List<EarningsResult>
+    ): MorningBriefingAiNarrative {
+        val context = buildMarketContext(pulse = pulse, stocks = stocks, earnings = earnings)
+        val prompt = """
+$context
+
+Generate today's Bloomberg-style MarketEdge Morning Briefing strictly from the snapshot above.
+Keep every field crisp, data-backed, institutional, and immediately scannable on mobile.
+        """.trimIndent()
+
+        val jsonText = runWithFallback(
+            primary = primaryBriefingModel,
+            fallback = fallbackBriefingModel
+        ) { model, _ ->
+            val buffer = StringBuilder()
+            model.generateContentStream(prompt).collect { chunk ->
+                val delta = chunk.text
+                if (!delta.isNullOrEmpty()) {
+                    buffer.append(delta)
+                }
+            }
+            buffer.toString()
+        }
+
+        if (jsonText.isBlank()) {
+            throw IllegalStateException("Gemini returned an empty Morning Briefing payload.")
+        }
+
+        val root = JSONObject(jsonText)
+        val regime = runCatching {
+            BriefingRegime.valueOf(root.optString("regime", "SELECTIVE").uppercase())
+        }.getOrDefault(BriefingRegime.SELECTIVE)
+
+        val risksJson = root.optJSONArray("keyRisks")
+        val risks = mutableListOf<BriefingRisk>()
+        if (risksJson != null) {
+            for (i in 0 until risksJson.length()) {
+                val item = risksJson.optJSONObject(i) ?: continue
+                val title = item.optString("title").trim()
+                val detail = item.optString("detail").trim()
+                if (title.isNotEmpty() && detail.isNotEmpty()) {
+                    val severity = runCatching {
+                        RiskSeverity.valueOf(item.optString("severity", "WATCH").uppercase())
+                    }.getOrDefault(RiskSeverity.WATCH)
+                    risks.add(BriefingRisk(title = title, severity = severity, detail = detail))
+                }
+            }
+        }
+
+        return MorningBriefingAiNarrative(
+            regime = regime,
+            outlookHeadline = root.optString("outlookHeadline").trim(),
+            outlookSummary = root.optString("outlookSummary").trim(),
+            fiiDiiStance = root.optString("fiiDiiStance").trim(),
+            fiiDiiInterpretation = root.optString("fiiDiiInterpretation").trim(),
+            keyRisks = risks.take(3),
+            earningsSummary = root.optString("earningsSummary").trim()
+        )
     }
 
     fun buildMarketContext(
