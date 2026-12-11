@@ -25,11 +25,8 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  build-and-deploy:
+  build:
     timeout-minutes: 60
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -48,14 +45,29 @@ jobs:
           YAHOO_WORKER_URL: ${{ vars.YAHOO_WORKER_URL }}
         run: node scripts/build-static-data.js
 
+      - name: Verify Pages build directory
+        run: |
+          test -f ./web/index.html || (echo "Missing ./web/index.html" && exit 1)
+          ls -la ./web
+
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
 
       - name: Upload Pages artifact
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@v4
         with:
-          path: web
+          name: github-pages
+          path: './web'
 
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
+        with:
+          artifact_name: github-pages
