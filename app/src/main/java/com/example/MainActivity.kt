@@ -2,6 +2,7 @@ package com.example
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
@@ -17,19 +18,17 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.activity.compose.BackHandler
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.marketedge.ai.AiUiState
 import com.example.marketedge.ai.GeminiResearchViewModel
 import com.example.marketedge.ai.configureAppCheck
-import com.example.marketedge.model.IndexCategory
 import com.example.marketedge.ui.*
 import com.example.marketedge.ui.components.GlobalSearchDialog
+import com.example.marketedge.ui.components.PipelineMonitorDialog
 import com.example.marketedge.ui.components.TerminalHeader
 import com.example.marketedge.ui.screens.*
 import com.example.ui.theme.*
@@ -71,6 +70,7 @@ fun MainTerminalApp(
     val currentTab by viewModel.currentTab.collectAsStateWithLifecycle()
     val selectedStock by viewModel.selectedStock.collectAsStateWithLifecycle()
     val isSearchOpen by viewModel.isSearchOpen.collectAsStateWithLifecycle()
+    val isPipelineMonitorOpen by viewModel.isPipelineMonitorOpen.collectAsStateWithLifecycle()
     val searchQuery by viewModel.globalSearchQuery.collectAsStateWithLifecycle()
     val searchResults by viewModel.searchResults.collectAsStateWithLifecycle()
     val allStocks by viewModel.allStocks.collectAsStateWithLifecycle()
@@ -79,10 +79,24 @@ fun MainTerminalApp(
     val indices by viewModel.indices.collectAsStateWithLifecycle()
     val selectedCategory by viewModel.selectedCategory.collectAsStateWithLifecycle()
 
+    val pipelineStatus by viewModel.pipelineStatus.collectAsStateWithLifecycle()
+    val aiMarketSummaryState by viewModel.aiMarketSummaryState.collectAsStateWithLifecycle()
+    val auditLogs by viewModel.auditLogs.collectAsStateWithLifecycle()
+    val cachedSnapshot by viewModel.cachedSnapshot.collectAsStateWithLifecycle()
+
+    val watchlistItems by viewModel.watchlistItems.collectAsStateWithLifecycle()
+    val watchlistSymbols by viewModel.watchlistSymbols.collectAsStateWithLifecycle()
+    val recentStocks by viewModel.recentStocks.collectAsStateWithLifecycle()
+    val savedScreeners by viewModel.savedScreeners.collectAsStateWithLifecycle()
+
     val screenerStocks by viewModel.filteredScreenerStocks.collectAsStateWithLifecycle()
     val activePreset by viewModel.activePreset.collectAsStateWithLifecycle()
     val activeSort by viewModel.activeSort.collectAsStateWithLifecycle()
     val selectedSector by viewModel.selectedSector.collectAsStateWithLifecycle()
+    val minRsFilter by viewModel.minRsFilter.collectAsStateWithLifecycle()
+    val marketCapFilter by viewModel.marketCapFilter.collectAsStateWithLifecycle()
+    val minVolumeFilter by viewModel.minVolumeFilter.collectAsStateWithLifecycle()
+    val watchlistOnlyFilter by viewModel.watchlistOnlyFilter.collectAsStateWithLifecycle()
 
     val earningsResults by viewModel.filteredEarningsResults.collectAsStateWithLifecycle()
     val allEarningsResults by viewModel.earningsResults.collectAsStateWithLifecycle()
@@ -99,6 +113,24 @@ fun MainTerminalApp(
     val aiFocusedStock by aiViewModel.focusedStock.collectAsStateWithLifecycle()
     val stockBriefStates by aiViewModel.stockBriefStates.collectAsStateWithLifecycle()
 
+    val earningsBySymbol = remember(allEarningsResults) {
+        allEarningsResults.associateBy { it.symbol.uppercase() }
+    }
+
+    fun openAiForEarningsSymbol(symbol: String) {
+        val stock = allStocks.firstOrNull { it.symbol.equals(symbol, ignoreCase = true) }
+        aiViewModel.focusOnStock(stock)
+        viewModel.selectTab(TerminalTab.AI_RESEARCH)
+        val thesis = stock?.let { s -> savedTheses.firstOrNull { it.symbol.equals(s.symbol, ignoreCase = true) } }
+        aiViewModel.sendChatPrompt(
+            userPrompt = "Summarize $symbol's latest quarterly results, earnings surprise, management guidance, and post-earnings momentum setup.",
+            pulse = pulseData,
+            allStocks = allStocks,
+            earnings = allEarningsResults,
+            savedThesisForFocusedStock = thesis
+        )
+    }
+
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val isDesktop = maxWidth >= 760.dp
 
@@ -109,7 +141,6 @@ fun MainTerminalApp(
                     .fillMaxSize()
                     .background(TerminalBackground)
             ) {
-                // Left Navigation Rail
                 TerminalNavigationRail(
                     currentTab = currentTab,
                     isDarkTheme = isDarkTheme,
@@ -119,7 +150,6 @@ fun MainTerminalApp(
                     modifier = Modifier.fillMaxHeight()
                 )
 
-                // Main Content Area
                 Column(
                     modifier = Modifier
                         .weight(1f)
@@ -152,7 +182,20 @@ fun MainTerminalApp(
                             TerminalTab.PULSE -> {
                                 MarketPulseScreen(
                                     pulseData = pulseData,
-                                    onStockClick = { symbol -> viewModel.openStockBySymbol(symbol) }
+                                    allStocks = allStocks,
+                                    pipelineStatus = pipelineStatus,
+                                    aiMarketSummaryState = aiMarketSummaryState,
+                                    watchlistItems = watchlistItems,
+                                    recentStocks = recentStocks,
+                                    savedScreeners = savedScreeners,
+                                    onStockClick = { symbol -> viewModel.openStockBySymbol(symbol) },
+                                    onSectorClick = { sector -> viewModel.openSectorInScreener(sector) },
+                                    onSavedScreenerClick = { saved -> viewModel.applySavedScreener(saved) },
+                                    onRunPipelineSync = { viewModel.triggerManualPipelineSync() },
+                                    onOpenPipelineMonitor = { viewModel.setPipelineMonitorOpen(true) },
+                                    onRefreshAiSummary = { viewModel.refreshAiMarketSummary() },
+                                    onOpenAiCopilot = { viewModel.selectTab(TerminalTab.AI_RESEARCH) },
+                                    onOpenSearch = { viewModel.setSearchOpen(true) }
                                 )
                             }
 
@@ -165,7 +208,6 @@ fun MainTerminalApp(
                             }
 
                             TerminalTab.SCREENER -> {
-                                // Desktop Split Layout: Screener on left, Live Stock Detail on right!
                                 Row(
                                     modifier = Modifier.fillMaxSize(),
                                     horizontalArrangement = Arrangement.spacedBy(16.dp)
@@ -176,9 +218,24 @@ fun MainTerminalApp(
                                             activePreset = activePreset,
                                             activeSort = activeSort,
                                             selectedSector = selectedSector,
+                                            minRsFilter = minRsFilter,
+                                            marketCapFilter = marketCapFilter,
+                                            minVolumeFilter = minVolumeFilter,
+                                            watchlistOnly = watchlistOnlyFilter,
+                                            watchlistSymbols = watchlistSymbols,
+                                            savedScreeners = savedScreeners,
                                             onPresetSelect = { viewModel.setScreenerPreset(it) },
                                             onSortSelect = { viewModel.setScreenerSort(it) },
                                             onSectorSelect = { viewModel.setScreenerSector(it) },
+                                            onMinRsChange = { viewModel.setMinRsFilter(it) },
+                                            onMarketCapChange = { viewModel.setMarketCapFilter(it) },
+                                            onMinVolumeChange = { viewModel.setMinVolumeFilter(it) },
+                                            onWatchlistOnlyChange = { viewModel.setWatchlistOnlyFilter(it) },
+                                            onResetAllFilters = { viewModel.resetScreenerFilters() },
+                                            onSaveScreener = { name -> viewModel.saveCurrentScreener(name) },
+                                            onApplySavedScreener = { saved -> viewModel.applySavedScreener(saved) },
+                                            onDeleteSavedScreener = { id -> viewModel.deleteSavedScreener(id) },
+                                            onToggleWatchlist = { stock -> viewModel.toggleWatchlist(stock) },
                                             onStockClick = { stock -> viewModel.openStockDetail(stock) }
                                         )
                                     }
@@ -195,6 +252,9 @@ fun MainTerminalApp(
                                             StockDetailScreen(
                                                 stock = previewStock,
                                                 savedThesis = activeStockThesis,
+                                                latestEarnings = earningsBySymbol[previewStock.symbol.uppercase()],
+                                                isWatchlisted = previewStock.symbol.uppercase() in watchlistSymbols,
+                                                onToggleWatchlist = { viewModel.toggleWatchlist(previewStock) },
                                                 aiBriefState = stockBriefStates[previewStock.symbol] ?: AiUiState.Idle,
                                                 onGenerateAiBrief = {
                                                     aiViewModel.generateStockBrief(previewStock, activeStockThesis)
@@ -226,7 +286,8 @@ fun MainTerminalApp(
                                     results = earningsResults,
                                     activeFilter = earningsFilter,
                                     onFilterSelect = { viewModel.setEarningsFilter(it) },
-                                    onStockClick = { symbol -> viewModel.openStockBySymbol(symbol) }
+                                    onStockClick = { symbol -> viewModel.openStockBySymbol(symbol) },
+                                    onAskAiAboutEarnings = ::openAiForEarningsSymbol
                                 )
                             }
 
@@ -314,6 +375,9 @@ fun MainTerminalApp(
                         StockDetailScreen(
                             stock = currentStock,
                             savedThesis = activeStockThesis,
+                            latestEarnings = earningsBySymbol[currentStock.symbol.uppercase()],
+                            isWatchlisted = currentStock.symbol.uppercase() in watchlistSymbols,
+                            onToggleWatchlist = { viewModel.toggleWatchlist(currentStock) },
                             aiBriefState = stockBriefStates[currentStock.symbol] ?: AiUiState.Idle,
                             onGenerateAiBrief = {
                                 aiViewModel.generateStockBrief(currentStock, activeStockThesis)
@@ -339,7 +403,20 @@ fun MainTerminalApp(
                             TerminalTab.PULSE -> {
                                 MarketPulseScreen(
                                     pulseData = pulseData,
-                                    onStockClick = { symbol -> viewModel.openStockBySymbol(symbol) }
+                                    allStocks = allStocks,
+                                    pipelineStatus = pipelineStatus,
+                                    aiMarketSummaryState = aiMarketSummaryState,
+                                    watchlistItems = watchlistItems,
+                                    recentStocks = recentStocks,
+                                    savedScreeners = savedScreeners,
+                                    onStockClick = { symbol -> viewModel.openStockBySymbol(symbol) },
+                                    onSectorClick = { sector -> viewModel.openSectorInScreener(sector) },
+                                    onSavedScreenerClick = { saved -> viewModel.applySavedScreener(saved) },
+                                    onRunPipelineSync = { viewModel.triggerManualPipelineSync() },
+                                    onOpenPipelineMonitor = { viewModel.setPipelineMonitorOpen(true) },
+                                    onRefreshAiSummary = { viewModel.refreshAiMarketSummary() },
+                                    onOpenAiCopilot = { viewModel.selectTab(TerminalTab.AI_RESEARCH) },
+                                    onOpenSearch = { viewModel.setSearchOpen(true) }
                                 )
                             }
 
@@ -357,9 +434,24 @@ fun MainTerminalApp(
                                     activePreset = activePreset,
                                     activeSort = activeSort,
                                     selectedSector = selectedSector,
+                                    minRsFilter = minRsFilter,
+                                    marketCapFilter = marketCapFilter,
+                                    minVolumeFilter = minVolumeFilter,
+                                    watchlistOnly = watchlistOnlyFilter,
+                                    watchlistSymbols = watchlistSymbols,
+                                    savedScreeners = savedScreeners,
                                     onPresetSelect = { viewModel.setScreenerPreset(it) },
                                     onSortSelect = { viewModel.setScreenerSort(it) },
                                     onSectorSelect = { viewModel.setScreenerSector(it) },
+                                    onMinRsChange = { viewModel.setMinRsFilter(it) },
+                                    onMarketCapChange = { viewModel.setMarketCapFilter(it) },
+                                    onMinVolumeChange = { viewModel.setMinVolumeFilter(it) },
+                                    onWatchlistOnlyChange = { viewModel.setWatchlistOnlyFilter(it) },
+                                    onResetAllFilters = { viewModel.resetScreenerFilters() },
+                                    onSaveScreener = { name -> viewModel.saveCurrentScreener(name) },
+                                    onApplySavedScreener = { saved -> viewModel.applySavedScreener(saved) },
+                                    onDeleteSavedScreener = { id -> viewModel.deleteSavedScreener(id) },
+                                    onToggleWatchlist = { stock -> viewModel.toggleWatchlist(stock) },
                                     onStockClick = { stock -> viewModel.openStockDetail(stock) }
                                 )
                             }
@@ -370,7 +462,8 @@ fun MainTerminalApp(
                                     results = earningsResults,
                                     activeFilter = earningsFilter,
                                     onFilterSelect = { viewModel.setEarningsFilter(it) },
-                                    onStockClick = { symbol -> viewModel.openStockBySymbol(symbol) }
+                                    onStockClick = { symbol -> viewModel.openStockBySymbol(symbol) },
+                                    onAskAiAboutEarnings = ::openAiForEarningsSymbol
                                 )
                             }
 
@@ -415,15 +508,36 @@ fun MainTerminalApp(
             }
         }
 
-        // Global Search Dialog (Overlay)
+        // Fast Discovery & Global Search Dialog
         if (isSearchOpen) {
             GlobalSearchDialog(
                 query = searchQuery,
                 results = searchResults,
                 allStocks = allStocks,
+                watchlistSymbols = watchlistSymbols,
+                recentStocks = recentStocks,
+                savedScreeners = savedScreeners,
                 onQueryChange = { viewModel.updateSearchQuery(it) },
                 onStockSelect = { stock -> viewModel.openStockDetail(stock) },
+                onToggleWatchlist = { stock -> viewModel.toggleWatchlist(stock) },
+                onApplySavedScreener = { saved -> viewModel.applySavedScreener(saved) },
                 onDismiss = { viewModel.setSearchOpen(false) }
+            )
+        }
+
+        // Automated Pipeline, Validation & Audit Monitor Dialog
+        if (isPipelineMonitorOpen) {
+            PipelineMonitorDialog(
+                status = pipelineStatus,
+                cachedSnapshot = cachedSnapshot,
+                auditLogs = auditLogs,
+                onSelectSchedule = { viewModel.setCronSchedule(it) },
+                onToggleCron = { viewModel.setCronEnabled(it) },
+                onToggleAutoAi = { viewModel.setAutoAiSummaryEnabled(it) },
+                onRunNow = { viewModel.triggerManualPipelineSync(simulateFailure = false) },
+                onSimulateFailover = { viewModel.triggerManualPipelineSync(simulateFailure = true) },
+                onClearLogs = { viewModel.clearAuditLogs() },
+                onDismiss = { viewModel.setPipelineMonitorOpen(false) }
             )
         }
     }
@@ -517,7 +631,6 @@ fun TerminalNavigationRail(
 
         Spacer(modifier = Modifier.weight(1f))
 
-        // Bottom Theme Toggle in Navigation Rail
         IconButton(
             onClick = onToggleTheme,
             modifier = Modifier

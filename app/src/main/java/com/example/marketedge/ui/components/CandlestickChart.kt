@@ -204,11 +204,11 @@ fun CandlestickChart(
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        // Candlestick + MA Canvas
+        // Candlestick + MA Canvas (Expanded Phase 2 Chart Area)
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(180.dp)
+                .height(250.dp)
                 .pointerInput(activeCandles) {
                     detectDragGestures(
                         onDragStart = { offset ->

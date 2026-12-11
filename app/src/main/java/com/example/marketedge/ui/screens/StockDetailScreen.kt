@@ -29,6 +29,8 @@ import androidx.compose.ui.res.stringResource
 import com.example.R
 import com.example.marketedge.ai.AiUiState
 import com.example.marketedge.data.local.ThesisNoteEntity
+import com.example.marketedge.model.EarningsResult
+import com.example.marketedge.model.EarningsVerdict
 import com.example.marketedge.model.ScreenerStock
 import com.example.marketedge.ui.components.CandlestickChart
 import com.example.marketedge.ui.components.RangeBar52W
@@ -41,6 +43,9 @@ import com.example.ui.theme.*
 fun StockDetailScreen(
     stock: ScreenerStock,
     savedThesis: ThesisNoteEntity?,
+    latestEarnings: EarningsResult? = null,
+    isWatchlisted: Boolean = false,
+    onToggleWatchlist: () -> Unit = {},
     aiBriefState: AiUiState = AiUiState.Idle,
     onGenerateAiBrief: () -> Unit = {},
     onAskAiAboutStock: () -> Unit = {},
@@ -73,41 +78,68 @@ fun StockDetailScreen(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 90.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // Navigation Top Bar
+        // Navigation Top Bar with Watchlist Toggle
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    IconButton(
+                        onClick = onBack,
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(TerminalCard)
+                            .testTag("detail_back_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Back",
+                            tint = CyanRS,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Column {
+                        Text(
+                            text = "${stock.symbol} TERMINAL",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Black,
+                            fontFamily = FontFamily.Monospace,
+                            color = TextPrimary
+                        )
+                        Text(
+                            text = "${stock.name} • ${stock.sector}",
+                            fontSize = 11.sp,
+                            color = TextSecondary,
+                            maxLines = 1
+                        )
+                    }
+                }
+
                 IconButton(
-                    onClick = onBack,
+                    onClick = onToggleWatchlist,
                     modifier = Modifier
-                        .size(38.dp)
+                        .size(40.dp)
                         .clip(RoundedCornerShape(8.dp))
-                        .background(TerminalCard)
-                        .testTag("detail_back_button")
+                        .background(if (isWatchlisted) AmberGold.copy(alpha = 0.16f) else TerminalCard)
+                        .border(
+                            1.dp,
+                            if (isWatchlisted) AmberGold else TerminalBorder,
+                            RoundedCornerShape(8.dp)
+                        )
+                        .testTag("detail_watchlist_toggle")
                 ) {
                     Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "Back",
-                        tint = CyanRS,
+                        imageVector = if (isWatchlisted) Icons.Default.Star else Icons.Default.StarBorder,
+                        contentDescription = if (isWatchlisted) "Remove from watchlist" else "Add to watchlist",
+                        tint = if (isWatchlisted) AmberGold else TextSecondary,
                         modifier = Modifier.size(20.dp)
-                    )
-                }
-                Spacer(modifier = Modifier.width(10.dp))
-                Column {
-                    Text(
-                        text = "${stock.symbol} TERMINAL",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Black,
-                        fontFamily = FontFamily.Monospace,
-                        color = TextPrimary
-                    )
-                    Text(
-                        text = "${stock.name} • ${stock.sector}",
-                        fontSize = 11.sp,
-                        color = TextSecondary,
-                        maxLines = 1
                     )
                 }
             }
@@ -116,6 +148,37 @@ fun StockDetailScreen(
         // Header Price & RS Metrics
         item {
             StockHeaderCard(stock = stock)
+        }
+
+        // Phase 2 Key Financial & Risk Metrics Summary Strip
+        item {
+            StockKeyMetricsMatrix(stock = stock)
+        }
+
+        // Larger Interactive Candlestick + Volume + Indicators Chart (Prominent Top Placement)
+        item {
+            Column {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "TECHNICAL PRICE & RS CHART",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.8.sp,
+                        color = TextPrimary
+                    )
+                    Text(
+                        text = "Drag across candles to inspect",
+                        fontSize = 10.sp,
+                        color = TextSecondary
+                    )
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+                CandlestickChart(candles = stock.candles)
+            }
         }
 
         // 52-Week Range Bar
@@ -141,44 +204,16 @@ fun StockDetailScreen(
             MovingAveragesGrid(stock = stock)
         }
 
-        // Technical Candlestick + Volume + Relative Strength Chart
-        item {
-            Column {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "TECHNICAL PRICE & RS PROFILE",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 0.8.sp,
-                        color = TextPrimary
-                    )
-                    Text(
-                        text = "Drag finger to inspect",
-                        fontSize = 10.sp,
-                        color = TextSecondary
-                    )
-                }
-                Spacer(modifier = Modifier.height(6.dp))
-                CandlestickChart(candles = stock.candles)
-            }
-        }
-
         // Pattern Scanner Tags
         item {
             PatternScannerSection(patterns = stock.patterns)
         }
 
-        // Quantitative Risk & Statistical Profile (Standard Deviation, Correlation & Beta)
-        item {
-            StockQuantStatistics(
-                stats = stock.quantStats,
-                currentPrice = stock.currentPrice,
-                symbol = stock.symbol
-            )
+        // Latest Quarterly Earnings Summary (when available)
+        if (latestEarnings != null) {
+            item {
+                StockLatestEarningsSummary(earnings = latestEarnings)
+            }
         }
 
         // Gemini AI Research Brief Section
@@ -188,6 +223,15 @@ fun StockDetailScreen(
                 briefState = aiBriefState,
                 onGenerateBrief = onGenerateAiBrief,
                 onAskFollowUp = onAskAiAboutStock
+            )
+        }
+
+        // Quantitative Risk & Statistical Profile (Standard Deviation, Correlation & Beta)
+        item {
+            StockQuantStatistics(
+                stats = stock.quantStats,
+                currentPrice = stock.currentPrice,
+                symbol = stock.symbol
             )
         }
 
@@ -275,6 +319,165 @@ private fun StockHeaderCard(stock: ScreenerStock) {
                 VolumeSurgeBadge(multiplier = stock.volumeMultiplier)
             }
         }
+    }
+}
+
+@Composable
+private fun StockKeyMetricsMatrix(stock: ScreenerStock) {
+    val alpha = stock.threeMonthReturnPercent - stock.nifty500ThreeMonthReturn
+    val q = stock.quantStats
+
+    TerminalCardContainer(contentPadding = PaddingValues(12.dp)) {
+        Text(
+            text = "KEY FINANCIAL & MOMENTUM METRICS",
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Black,
+            letterSpacing = 0.6.sp,
+            color = TextTertiary
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            MetricMiniTile(
+                label = "3M Alpha vs N500",
+                value = "${if (alpha >= 0) "+" else ""}${String.format("%.1f", alpha)}%",
+                color = if (alpha >= 0) BullishGreen else BearishRed,
+                modifier = Modifier.weight(1f)
+            )
+            MetricMiniTile(
+                label = "Ann. Volatility",
+                value = "${String.format("%.1f", q.standardDeviationAnnualized)}%",
+                color = AmberGold,
+                modifier = Modifier.weight(1f)
+            )
+            MetricMiniTile(
+                label = "Beta (N500)",
+                value = String.format("%.2f", q.betaNifty500),
+                color = CyanRS,
+                modifier = Modifier.weight(1f)
+            )
+            MetricMiniTile(
+                label = "Sharpe Ratio",
+                value = String.format("%.2f", q.sharpeRatio),
+                color = if (q.sharpeRatio >= 1.0) BullishGreen else TextPrimary,
+                modifier = Modifier.weight(1f)
+            )
+        }
+    }
+}
+
+@Composable
+private fun MetricMiniTile(
+    label: String,
+    value: String,
+    color: androidx.compose.ui.graphics.Color,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier
+            .clip(MarketRadius.Sm)
+            .background(TerminalCard)
+            .padding(horizontal = 6.dp, vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(
+            text = value,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Black,
+            fontFamily = FontFamily.Monospace,
+            color = color
+        )
+        Spacer(modifier = Modifier.height(2.dp))
+        Text(
+            text = label,
+            fontSize = 8.sp,
+            color = TextSecondary,
+            maxLines = 1
+        )
+    }
+}
+
+@Composable
+private fun StockLatestEarningsSummary(earnings: EarningsResult) {
+    val accentColor = when (earnings.verdict) {
+        EarningsVerdict.STRONG_BEAT -> BullishGreen
+        EarningsVerdict.IN_LINE -> AmberGold
+        EarningsVerdict.WEAK_MISS -> BearishRed
+    }
+    TerminalCardContainer(borderColor = accentColor.copy(alpha = 0.45f)) {
+        TerminalSectionHeader(
+            title = "LATEST EARNINGS SUMMARY (${earnings.quarter})",
+            subtitle = "Quarterly performance & post-result reaction",
+            trailing = {
+                StatusPill(label = earnings.verdict.label.uppercase(), accentColor = accentColor)
+            }
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(MarketRadius.Md)
+                .background(TerminalCard)
+                .padding(10.dp),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column {
+                Text("Revenue", fontSize = 9.sp, color = TextTertiary)
+                Text(
+                    text = "₹${String.format("%,.0f", earnings.revenueCr)} Cr",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = FontFamily.Monospace,
+                    color = TextPrimary
+                )
+                Text(
+                    text = "YoY ${String.format("%+.1f", earnings.revenueYoy)}%",
+                    fontSize = 10.sp,
+                    fontFamily = FontFamily.Monospace,
+                    color = if (earnings.revenueYoy >= 0) BullishGreen else BearishRed
+                )
+            }
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("PAT", fontSize = 9.sp, color = TextTertiary)
+                Text(
+                    text = "₹${String.format("%,.0f", earnings.patCr)} Cr",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = FontFamily.Monospace,
+                    color = TextPrimary
+                )
+                Text(
+                    text = "YoY ${String.format("%+.1f", earnings.patYoy)}%",
+                    fontSize = 10.sp,
+                    fontFamily = FontFamily.Monospace,
+                    color = if (earnings.patYoy >= 0) BullishGreen else BearishRed
+                )
+            }
+            Column(horizontalAlignment = Alignment.End) {
+                Text("Price Reaction", fontSize = 9.sp, color = TextTertiary)
+                Text(
+                    text = "${String.format("%+.1f", earnings.priceReactionPercent)}%",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Black,
+                    fontFamily = FontFamily.Monospace,
+                    color = if (earnings.priceReactionPercent >= 0) BullishGreen else BearishRed
+                )
+                Text(
+                    text = "${String.format("%.1f", earnings.volumeMultiplier)}x Vol",
+                    fontSize = 10.sp,
+                    color = CyanRS
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(8.dp))
+        Text(
+            text = earnings.marketRemark,
+            fontSize = 11.sp,
+            lineHeight = 16.sp,
+            color = TextSecondary
+        )
     }
 }
 

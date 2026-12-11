@@ -20,16 +20,33 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.marketedge.ai.AiUiState
 import com.example.marketedge.data.MarketPulseData
+import com.example.marketedge.data.local.RecentStockEntity
+import com.example.marketedge.data.local.SavedScreenerEntity
+import com.example.marketedge.data.local.WatchlistItemEntity
+import com.example.marketedge.data.pipeline.PipelineStatusState
 import com.example.marketedge.model.*
-import com.example.marketedge.ui.components.FiiDiiFlowChart
-import com.example.marketedge.ui.components.InstitutionalFlows
+import com.example.marketedge.ui.components.*
 import com.example.ui.theme.*
 
 @Composable
 fun MarketPulseScreen(
     pulseData: MarketPulseData,
+    allStocks: List<ScreenerStock>,
+    pipelineStatus: PipelineStatusState,
+    aiMarketSummaryState: AiUiState,
+    watchlistItems: List<WatchlistItemEntity>,
+    recentStocks: List<RecentStockEntity>,
+    savedScreeners: List<SavedScreenerEntity>,
     onStockClick: (String) -> Unit,
+    onSectorClick: (String) -> Unit,
+    onSavedScreenerClick: (SavedScreenerEntity) -> Unit,
+    onRunPipelineSync: () -> Unit,
+    onOpenPipelineMonitor: () -> Unit,
+    onRefreshAiSummary: () -> Unit,
+    onOpenAiCopilot: () -> Unit,
+    onOpenSearch: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var selectedBulletTag by remember { mutableStateOf<MarketTag?>(null) }
@@ -47,23 +64,40 @@ fun MarketPulseScreen(
         val isWideScreen = maxWidth >= 840.dp
 
         if (isWideScreen) {
-            // DESKTOP / TABLET TWO-COLUMN LAYOUT
+            // DESKTOP / TABLET TWO-COLUMN DASHBOARD LAYOUT
             Row(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(horizontal = 20.dp, vertical = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                // Left Column: Institutional Flows & FII/DII Chart
+                // Left Column: Pipeline Monitor, AI Summary, Institutional Flows & Sector Heatmap
                 LazyColumn(
                     modifier = Modifier
                         .weight(1.1f)
                         .fillMaxHeight(),
                     contentPadding = PaddingValues(bottom = 32.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     item {
-                        MarketStatusBanner(pulseData = pulseData)
+                        PipelineStatusStrip(
+                            status = pipelineStatus,
+                            onRunNow = onRunPipelineSync,
+                            onOpenMonitor = onOpenPipelineMonitor
+                        )
+                    }
+                    item {
+                        AiMarketSummaryCard(
+                            summaryState = aiMarketSummaryState,
+                            onRefreshSummary = onRefreshAiSummary,
+                            onOpenAiCopilot = onOpenAiCopilot
+                        )
+                    }
+                    item {
+                        SectorStrengthHeatmap(
+                            stocks = allStocks,
+                            onSectorClick = onSectorClick
+                        )
                     }
                     item {
                         InstitutionalFlows(flows = pulseData.fiiDiiFlows)
@@ -73,14 +107,25 @@ fun MarketPulseScreen(
                     }
                 }
 
-                // Right Column: Market Breadth & Market Bullets
+                // Right Column: Quick Discovery, Market Breadth & Market Bullets
                 LazyColumn(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight(),
                     contentPadding = PaddingValues(bottom = 32.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
+                    item {
+                        QuickDiscoveryStrip(
+                            allStocks = allStocks,
+                            watchlistItems = watchlistItems,
+                            recentStocks = recentStocks,
+                            savedScreeners = savedScreeners,
+                            onStockClick = onStockClick,
+                            onSavedScreenerClick = onSavedScreenerClick,
+                            onOpenSearch = onOpenSearch
+                        )
+                    }
                     item {
                         MarketBreadthSection(breadth = pulseData.breadth)
                     }
@@ -98,108 +143,71 @@ fun MarketPulseScreen(
                 }
             }
         } else {
-            // MOBILE / COMPACT VERTICAL LAYOUT
+            // MOBILE / COMPACT VERTICAL DASHBOARD LAYOUT
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = 90.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 90.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 item {
-                    MarketStatusBanner(pulseData = pulseData)
-                }
-
-                // InstitutionalFlows Composable with Trend Indicators & KPI Cards
-                item {
-                    Column(modifier = Modifier.padding(horizontal = 16.dp)) {
-                        InstitutionalFlows(flows = pulseData.fiiDiiFlows)
-                    }
-                }
-
-                // Section 1: FII / DII Historical Bar Graph (Net Buy/Sell in ₹ Cr)
-                item {
-                    Column(modifier = Modifier.padding(horizontal = 16.dp)) {
-                        FiiDiiFlowChart(flows = pulseData.fiiDiiFlows)
-                    }
-                }
-
-                // Section 2: Market Breadth & Participation Dashboard
-                item {
-                    Column(modifier = Modifier.padding(horizontal = 16.dp)) {
-                        MarketBreadthSection(breadth = pulseData.breadth)
-                    }
-                }
-
-                // Section 3: Daily Market Pulse (10-15 Bullets)
-                item {
-                    Column(modifier = Modifier.padding(horizontal = 16.dp)) {
-                        BulletsHeader(
-                            totalCount = filteredBullets.size,
-                            bullets = pulseData.bullets,
-                            selectedTag = selectedBulletTag,
-                            onTagSelect = { selectedBulletTag = it }
-                        )
-                    }
-                }
-
-                // List of Bullets
-                items(filteredBullets, key = { it.id }) { bullet ->
-                    BulletItemCard(
-                        bullet = bullet,
-                        modifier = Modifier.padding(horizontal = 16.dp)
+                    PipelineStatusStrip(
+                        status = pipelineStatus,
+                        onRunNow = onRunPipelineSync,
+                        onOpenMonitor = onOpenPipelineMonitor
                     )
                 }
-            }
-        }
-    }
-}
 
-@Composable
-private fun MarketStatusBanner(pulseData: MarketPulseData) {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
-            .background(TerminalSurface)
-            .border(1.dp, TerminalBorder, RoundedCornerShape(8.dp))
-            .padding(horizontal = 14.dp, vertical = 10.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier = Modifier
-                        .size(8.dp)
-                        .clip(CircleShape)
-                        .background(BullishGreen)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = pulseData.asOfDate,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = TextSecondary
-                )
-            }
+                item {
+                    AiMarketSummaryCard(
+                        summaryState = aiMarketSummaryState,
+                        onRefreshSummary = onRefreshAiSummary,
+                        onOpenAiCopilot = onOpenAiCopilot
+                    )
+                }
 
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = "NIFTY 50: ${String.format("%,.0f", pulseData.nifty50Level)}",
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = FontFamily.Monospace,
-                    color = if (pulseData.nifty50Change >= 0) BullishGreen else BearishRed
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = "RS Ref: NIFTY 500",
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = FontFamily.Monospace,
-                    color = CyanRS
-                )
+                item {
+                    QuickDiscoveryStrip(
+                        allStocks = allStocks,
+                        watchlistItems = watchlistItems,
+                        recentStocks = recentStocks,
+                        savedScreeners = savedScreeners,
+                        onStockClick = onStockClick,
+                        onSavedScreenerClick = onSavedScreenerClick,
+                        onOpenSearch = onOpenSearch
+                    )
+                }
+
+                item {
+                    SectorStrengthHeatmap(
+                        stocks = allStocks,
+                        onSectorClick = onSectorClick
+                    )
+                }
+
+                item {
+                    InstitutionalFlows(flows = pulseData.fiiDiiFlows)
+                }
+
+                item {
+                    FiiDiiFlowChart(flows = pulseData.fiiDiiFlows)
+                }
+
+                item {
+                    MarketBreadthSection(breadth = pulseData.breadth)
+                }
+
+                item {
+                    BulletsHeader(
+                        totalCount = filteredBullets.size,
+                        bullets = pulseData.bullets,
+                        selectedTag = selectedBulletTag,
+                        onTagSelect = { selectedBulletTag = it }
+                    )
+                }
+
+                items(filteredBullets, key = { it.id }) { bullet ->
+                    BulletItemCard(bullet = bullet)
+                }
             }
         }
     }
@@ -213,30 +221,13 @@ private fun BulletsHeader(
     onTagSelect: (MarketTag?) -> Unit
 ) {
     Column {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column {
-                Text(
-                    text = "TODAY'S MARKET PULSE",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Black,
-                    letterSpacing = 1.sp,
-                    color = TextPrimary
-                )
-                Text(
-                    text = "$totalCount Key Institutional Takeaways & Announcements",
-                    fontSize = 11.sp,
-                    color = TextSecondary
-                )
-            }
-        }
+        TerminalSectionHeader(
+            title = "TODAY'S MARKET PULSE",
+            subtitle = "$totalCount Institutional Takeaways & Exchange Telemetry"
+        )
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        // Bullet Filter Chips
         LazyRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             contentPadding = PaddingValues(vertical = 4.dp)
@@ -267,38 +258,21 @@ private fun MarketBreadthSection(
     breadth: MarketBreadth,
     modifier: Modifier = Modifier
 ) {
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(TerminalSurface)
-            .border(1.dp, TerminalBorder, RoundedCornerShape(12.dp))
-            .padding(14.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = "NSE MARKET BREADTH & INTERNALS",
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
-                color = TextPrimary,
-                letterSpacing = 0.8.sp
-            )
-            Text(
-                text = "A/D Ratio: ${String.format("%.2f", breadth.advances.toFloat() / breadth.declines)}",
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
-                fontFamily = FontFamily.Monospace,
-                color = BullishGreen
-            )
-        }
+    TerminalCardContainer(modifier = modifier) {
+        TerminalSectionHeader(
+            title = "NSE MARKET BREADTH & INTERNALS",
+            subtitle = "Advance/Decline & Market-Cap Participation",
+            trailing = {
+                StatusPill(
+                    label = "A/D ${String.format("%.2f", breadth.advances.toFloat() / breadth.declines.coerceAtLeast(1))}",
+                    accentColor = BullishGreen,
+                    showDot = false
+                )
+            }
+        )
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        // Advance / Decline Split Visual Bar
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween
@@ -328,15 +302,14 @@ private fun MarketBreadthSection(
         ) {
             Box(
                 modifier = Modifier
-                    .fillMaxWidth(breadth.advancePercent / 100f)
+                    .fillMaxWidth((breadth.advancePercent / 100f).coerceIn(0f, 1f))
                     .fillMaxHeight()
                     .background(BullishGreen)
             )
         }
 
-        Spacer(modifier = Modifier.height(14.dp))
+        Spacer(modifier = Modifier.height(12.dp))
 
-        // Momentum / Performance Buckets Row
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -369,23 +342,17 @@ private fun MarketBreadthSection(
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        // Official Exchange Telemetry Row (From NSE / BSE Statistics)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(8.dp))
+                .clip(MarketRadius.Md)
                 .background(TerminalCard)
                 .padding(horizontal = 12.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column {
-                Text(
-                    text = "TOTAL MARKET CAP",
-                    fontSize = 9.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = TextTertiary
-                )
+                Text("TOTAL MARKET CAP", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = TextTertiary)
                 Text(
                     text = breadth.marketCap,
                     fontSize = 12.sp,
@@ -395,14 +362,9 @@ private fun MarketBreadthSection(
                 )
             }
             Column(horizontalAlignment = Alignment.End) {
+                Text("REG CLIENT ACCOUNTS", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = TextTertiary)
                 Text(
-                    text = "REG CLIENT ACCOUNTS",
-                    fontSize = 9.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = TextTertiary
-                )
-                Text(
-                    text = "${breadth.registeredAccounts} • ${breadth.latencyNs}ns",
+                    text = breadth.registeredAccounts,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
                     fontFamily = FontFamily.Monospace,
@@ -411,9 +373,8 @@ private fun MarketBreadthSection(
             }
         }
 
-        Spacer(modifier = Modifier.height(14.dp))
+        Spacer(modifier = Modifier.height(12.dp))
 
-        // Market-Cap Sliced Breadth
         Text(
             text = "Market-Cap Segmented Breadth (% Above 50 EMA)",
             fontSize = 11.sp,
@@ -435,19 +396,14 @@ private fun CapSliceRow(cap: CapBreadth) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(6.dp))
+            .clip(MarketRadius.Sm)
             .background(TerminalCard)
             .padding(horizontal = 10.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(modifier = Modifier.weight(1.2f)) {
-            Text(
-                text = cap.category,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
-                color = TextPrimary
-            )
+            Text(text = cap.category, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
             Text(
                 text = "${cap.advances} Adv / ${cap.declines} Dec",
                 fontSize = 10.sp,
@@ -470,7 +426,7 @@ private fun CapSliceRow(cap: CapBreadth) {
             ) {
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth(cap.percentAbove50Ema / 100f)
+                        .fillMaxWidth((cap.percentAbove50Ema / 100f).coerceIn(0f, 1f))
                         .fillMaxHeight()
                         .background(if (cap.percentAbove50Ema >= 70) BullishGreen else AmberGold)
                 )
@@ -496,9 +452,9 @@ private fun MomentumMetricCard(
 ) {
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(8.dp))
+            .clip(MarketRadius.Md)
             .background(TerminalCard)
-            .border(1.dp, TerminalBorder, RoundedCornerShape(8.dp))
+            .border(1.dp, TerminalBorder, MarketRadius.Md)
             .padding(8.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
@@ -510,12 +466,7 @@ private fun MomentumMetricCard(
             color = color
         )
         Spacer(modifier = Modifier.height(2.dp))
-        Text(
-            text = title,
-            fontSize = 9.sp,
-            color = TextSecondary,
-            maxLines = 1
-        )
+        Text(text = title, fontSize = 9.sp, color = TextSecondary, maxLines = 1)
     }
 }
 
@@ -530,23 +481,18 @@ private fun BulletItemCard(
         MarketImpact.NEUTRAL -> TextSecondary
     }
 
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .background(TerminalSurface)
-            .border(1.dp, TerminalBorder, RoundedCornerShape(10.dp))
-            .padding(14.dp)
+    TerminalCardContainer(
+        modifier = modifier,
+        contentPadding = PaddingValues(14.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Tag Pill
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(4.dp))
+                    .clip(MarketRadius.Sm)
                     .background(TerminalCardElevated)
                     .padding(horizontal = 6.dp, vertical = 3.dp)
             ) {
@@ -559,7 +505,6 @@ private fun BulletItemCard(
                 )
             }
 
-            // Impact badge
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     modifier = Modifier
@@ -606,12 +551,12 @@ private fun FilterChipPill(
 ) {
     Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(20.dp))
+            .clip(MarketRadius.Pill)
             .background(if (isSelected) CyanRSDark else TerminalCard)
             .border(
                 1.dp,
                 if (isSelected) CyanRS else TerminalBorder,
-                RoundedCornerShape(20.dp)
+                MarketRadius.Pill
             )
             .testTag(tag)
             .clickable(onClick = onClick)

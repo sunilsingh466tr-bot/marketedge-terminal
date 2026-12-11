@@ -9,6 +9,8 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material3.*
@@ -41,6 +43,7 @@ fun EarningsRadarScreen(
     activeFilter: String,
     onFilterSelect: (String) -> Unit,
     onStockClick: (String) -> Unit,
+    onAskAiAboutEarnings: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var selectedViewTab by remember { mutableStateOf(EarningsViewTab.UPCOMING) }
@@ -100,6 +103,8 @@ fun EarningsRadarScreen(
                                 color = TextSecondary
                             )
                             Spacer(modifier = Modifier.height(8.dp))
+                            EarningsSeasonScorecard(results = results)
+                            Spacer(modifier = Modifier.height(8.dp))
                             PublishedFilterRow(
                                 filterTabs = filterTabs,
                                 activeFilter = activeFilter,
@@ -111,6 +116,7 @@ fun EarningsRadarScreen(
                     items(results, key = { it.symbol }) { result ->
                         EarningsResultCard(
                             result = result,
+                            onAskAi = { onAskAiAboutEarnings(result.symbol) },
                             onClick = { onStockClick(result.symbol) }
                         )
                     }
@@ -186,6 +192,9 @@ fun EarningsRadarScreen(
 
                     EarningsViewTab.PUBLISHED -> {
                         item {
+                            EarningsSeasonScorecard(results = results)
+                        }
+                        item {
                             PublishedFilterRow(
                                 filterTabs = filterTabs,
                                 activeFilter = activeFilter,
@@ -196,6 +205,7 @@ fun EarningsRadarScreen(
                         items(results, key = { it.symbol }) { result ->
                             EarningsResultCard(
                                 result = result,
+                                onAskAi = { onAskAiAboutEarnings(result.symbol) },
                                 onClick = { onStockClick(result.symbol) }
                             )
                         }
@@ -211,6 +221,8 @@ fun EarningsRadarScreen(
 
                         item {
                             Spacer(modifier = Modifier.height(6.dp))
+                            EarningsSeasonScorecard(results = results)
+                            Spacer(modifier = Modifier.height(8.dp))
                             Text(
                                 text = "PUBLISHED RESULTS & PRICE REACTIONS",
                                 style = MaterialTheme.typography.titleSmall,
@@ -229,6 +241,7 @@ fun EarningsRadarScreen(
                         items(results, key = { it.symbol }) { result ->
                             EarningsResultCard(
                                 result = result,
+                                onAskAi = { onAskAiAboutEarnings(result.symbol) },
                                 onClick = { onStockClick(result.symbol) }
                             )
                         }
@@ -276,8 +289,69 @@ private fun PublishedFilterRow(
 }
 
 @Composable
+private fun EarningsSeasonScorecard(results: List<EarningsResult>) {
+    if (results.isEmpty()) return
+    val beats = results.count { it.verdict == EarningsVerdict.STRONG_BEAT }
+    val inLine = results.count { it.verdict == EarningsVerdict.IN_LINE }
+    val misses = results.count { it.verdict == EarningsVerdict.WEAK_MISS }
+    val total = results.size.coerceAtLeast(1)
+    val avgReaction = results.map { it.priceReactionPercent }.average()
+
+    TerminalCardContainer(contentPadding = PaddingValues(12.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "EARNINGS SURPRISE SCORECARD",
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Black,
+                letterSpacing = 0.6.sp,
+                color = TextTertiary
+            )
+            Text(
+                text = "Avg Move: ${String.format("%+.1f", avgReaction)}%",
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = FontFamily.Monospace,
+                color = if (avgReaction >= 0) BullishGreen else BearishRed
+            )
+        }
+        Spacer(modifier = Modifier.height(8.dp))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(8.dp)
+                .clip(RoundedCornerShape(4.dp))
+                .background(TerminalCard)
+        ) {
+            if (beats > 0) {
+                Box(modifier = Modifier.weight(beats.toFloat() / total).fillMaxHeight().background(BullishGreen))
+            }
+            if (inLine > 0) {
+                Box(modifier = Modifier.weight(inLine.toFloat() / total).fillMaxHeight().background(AmberGold))
+            }
+            if (misses > 0) {
+                Box(modifier = Modifier.weight(misses.toFloat() / total).fillMaxHeight().background(BearishRed))
+            }
+        }
+        Spacer(modifier = Modifier.height(6.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text("Beats: $beats", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = BullishGreen)
+            Text("In-Line: $inLine", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = AmberGold)
+            Text("Misses: $misses", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = BearishRed)
+        }
+    }
+}
+
+@Composable
 private fun EarningsResultCard(
     result: EarningsResult,
+    onAskAi: () -> Unit = {},
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -289,16 +363,34 @@ private fun EarningsResultCard(
         EarningsVerdict.WEAK_MISS -> BearishRedDark to BearishRedGlow
     }
 
-    Column(
+    val accentColor = when (result.verdict) {
+        EarningsVerdict.STRONG_BEAT -> BullishGreen
+        EarningsVerdict.IN_LINE -> AmberGold
+        EarningsVerdict.WEAK_MISS -> BearishRed
+    }
+
+    Row(
         modifier = modifier
             .fillMaxWidth()
+            .height(IntrinsicSize.Min)
             .clip(RoundedCornerShape(12.dp))
             .background(TerminalSurface)
-            .border(1.dp, TerminalBorder, RoundedCornerShape(12.dp))
+            .border(1.dp, accentColor.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
-            .padding(14.dp)
             .testTag("earnings_card_${result.symbol}")
     ) {
+        // Left Verdict Color Indicator Bar
+        Box(
+            modifier = Modifier
+                .width(4.dp)
+                .fillMaxHeight()
+                .background(accentColor)
+        )
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .padding(14.dp)
+        ) {
         // Row 1: Symbol, Quarter, Verdict, Reaction %
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -455,5 +547,42 @@ private fun EarningsResultCard(
                 )
             }
         }
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        // Row 4: Quick Gemini Earnings Analysis Action
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End
+        ) {
+            Surface(
+                color = CyanRS.copy(alpha = 0.12f),
+                shape = MarketRadius.Pill,
+                border = BorderStroke(1.dp, CyanRS.copy(alpha = 0.4f)),
+                modifier = Modifier
+                    .clickable { onAskAi() }
+                    .testTag("earnings_ai_takeaway_${result.symbol}")
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.AutoAwesome,
+                        contentDescription = null,
+                        tint = CyanRS,
+                        modifier = Modifier.size(13.dp)
+                    )
+                    Spacer(modifier = Modifier.width(5.dp))
+                    Text(
+                        text = "AI Earnings Takeaway",
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = CyanRS
+                    )
+                }
+            }
+        }
+    }
     }
 }

@@ -3,11 +3,13 @@ package com.example.marketedge.ui
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.marketedge.ai.AiUiState
 import com.example.marketedge.data.MarketPulseData
 import com.example.marketedge.data.MarketRepository
-import com.example.marketedge.data.local.AppDatabase
-import com.example.marketedge.data.local.ThesisNoteEntity
+import com.example.marketedge.data.local.*
+import com.example.marketedge.data.pipeline.*
 import com.example.marketedge.model.*
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 
@@ -38,12 +40,28 @@ enum class ScreenerSort(val label: String) {
     PRICE_DESC("Price (High to Low)")
 }
 
+enum class ScreenerViewMode(val label: String) {
+    CARDS("Cards"),
+    TABLE("Table"),
+    HEATMAP("Heatmap")
+}
+
 class MarketEdgeViewModel(application: Application) : AndroidViewModel(application) {
 
     private val db = AppDatabase.getInstance(application)
     private val thesisDao = db.thesisNoteDao()
+    private val auditDao = db.pipelineAuditDao()
+    private val snapshotDao = db.cachedSnapshotDao()
+    private val savedScreenerDao = db.savedScreenerDao()
+    private val watchlistDao = db.watchlistDao()
+    private val recentStockDao = db.recentStockDao()
 
-    private val _isDarkTheme = MutableStateFlow(false) // Default to Light theme as requested
+    private val pipelineCoordinator = MarketPipelineCoordinator(
+        auditDao = auditDao,
+        snapshotDao = snapshotDao
+    )
+
+    private val _isDarkTheme = MutableStateFlow(true) // Polished terminal dark theme by default
     val isDarkTheme: StateFlow<Boolean> = _isDarkTheme.asStateFlow()
 
     private val _currentTab = MutableStateFlow(TerminalTab.PULSE)
@@ -54,6 +72,9 @@ class MarketEdgeViewModel(application: Application) : AndroidViewModel(applicati
 
     private val _isSearchOpen = MutableStateFlow(false)
     val isSearchOpen: StateFlow<Boolean> = _isSearchOpen.asStateFlow()
+
+    private val _isPipelineMonitorOpen = MutableStateFlow(false)
+    val isPipelineMonitorOpen: StateFlow<Boolean> = _isPipelineMonitorOpen.asStateFlow()
 
     private val _globalSearchQuery = MutableStateFlow("")
     val globalSearchQuery: StateFlow<String> = _globalSearchQuery.asStateFlow()
@@ -69,51 +90,29 @@ class MarketEdgeViewModel(application: Application) : AndroidViewModel(applicati
     private val _streamTick = MutableStateFlow(0)
     val streamTick: StateFlow<Int> = _streamTick.asStateFlow()
 
-    init {
-        // Streaming disabled by default post-market close (15:30 IST)
-        startStreamingEngine()
-    }
+    // Pipeline & AI Summary State
+    val pipelineStatus: StateFlow<PipelineStatusState> = pipelineCoordinator.status
+    val aiMarketSummaryState: StateFlow<AiUiState> = pipelineCoordinator.aiMarketSummaryState
 
-    private fun startStreamingEngine() {
-        viewModelScope.launch {
-            while (true) {
-                kotlinx.coroutines.delay(1000)
-                if (_isLiveStreaming.value) {
-                    _streamTick.value += 1
-                    val delta50 = (kotlin.random.Random.nextDouble() - 0.49) * 2.8
-                    val delta500 = delta50 * 0.94
-                    val currentPulse = _pulseData.value
-                    val new50 = currentPulse.nifty50Level + delta50
-                    val new50Chg = currentPulse.nifty50Change + delta50
-                    val prevClose50 = 25255.05 // Verified Nov 11, 2026 close baseline (25,299.35 - 44.30)
-                    val new50Pct = (new50Chg / prevClose50) * 100
+    val auditLogs: StateFlow<List<PipelineAuditLogEntity>> = auditDao.getRecentLogs()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-                    val new500 = currentPulse.nifty500Level + delta500
-                    val new500Chg = currentPulse.nifty500Change + delta500
-                    val prevClose500 = 23566.90 // Verified Nov 11, 2026 close baseline (23,779.30 - 212.40)
-                    val new500Pct = (new500Chg / prevClose500) * 100
+    val cachedSnapshot: StateFlow<CachedSnapshotEntity?> = snapshotDao.observeLatestSnapshot()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
-                    _pulseData.value = currentPulse.copy(
-                        nifty50Level = new50,
-                        nifty50Change = new50Chg,
-                        nifty50ChangePercent = new50Pct,
-                        nifty500Level = new500,
-                        nifty500Change = new500Chg,
-                        nifty500ChangePercent = new500Pct
-                    )
-                }
-            }
-        }
-    }
+    // Watchlist, Recently Viewed & Saved Screeners (Persisted in Room)
+    val watchlistItems: StateFlow<List<WatchlistItemEntity>> = watchlistDao.getWatchlist()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    fun toggleStreaming() {
-        _isLiveStreaming.value = !_isLiveStreaming.value
-    }
+    val watchlistSymbols: StateFlow<Set<String>> = watchlistItems
+        .map { list -> list.map { it.symbol.uppercase() }.toSet() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())
 
-    fun resetToBaseline() {
-        _pulseData.value = MarketRepository.getMarketPulse()
-        _indices.value = MarketRepository.getIndices()
-    }
+    val recentStocks: StateFlow<List<RecentStockEntity>> = recentStockDao.getRecentStocks()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val savedScreeners: StateFlow<List<SavedScreenerEntity>> = savedScreenerDao.getAllSavedScreeners()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     // Indices
     private val _indices = MutableStateFlow(MarketRepository.getIndices())
@@ -122,7 +121,7 @@ class MarketEdgeViewModel(application: Application) : AndroidViewModel(applicati
     private val _selectedCategory = MutableStateFlow<IndexCategory?>(null)
     val selectedCategory: StateFlow<IndexCategory?> = _selectedCategory.asStateFlow()
 
-    // Screener State
+    // Screener State & Advanced Phase 2 Filters
     private val _screenerStocks = MutableStateFlow(MarketRepository.getScreenerStocks())
     val allStocks: StateFlow<List<ScreenerStock>> = _screenerStocks.asStateFlow()
 
@@ -134,6 +133,18 @@ class MarketEdgeViewModel(application: Application) : AndroidViewModel(applicati
 
     private val _selectedSector = MutableStateFlow("All")
     val selectedSector: StateFlow<String> = _selectedSector.asStateFlow()
+
+    private val _minRsFilter = MutableStateFlow(0)
+    val minRsFilter: StateFlow<Int> = _minRsFilter.asStateFlow()
+
+    private val _marketCapFilter = MutableStateFlow("All")
+    val marketCapFilter: StateFlow<String> = _marketCapFilter.asStateFlow()
+
+    private val _minVolumeFilter = MutableStateFlow(0f)
+    val minVolumeFilter: StateFlow<Float> = _minVolumeFilter.asStateFlow()
+
+    private val _watchlistOnlyFilter = MutableStateFlow(false)
+    val watchlistOnlyFilter: StateFlow<Boolean> = _watchlistOnlyFilter.asStateFlow()
 
     // Earnings Radar State
     private val _earningsResults = MutableStateFlow(MarketRepository.getEarningsResults())
@@ -157,21 +168,54 @@ class MarketEdgeViewModel(application: Application) : AndroidViewModel(applicati
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
-    // Derived Screener Results
+    // Derived Screener Results combining Presets, Sector, Advanced Filters, Watchlist & Sort
+    private data class AdvancedFilterTuple(
+        val minRs: Int,
+        val capCategory: String,
+        val minVol: Float,
+        val watchlistOnly: Boolean,
+        val watchlistSymbols: Set<String>
+    )
+
+    private val advancedFiltersFlow = combine(
+        _minRsFilter,
+        _marketCapFilter,
+        _minVolumeFilter,
+        _watchlistOnlyFilter,
+        watchlistSymbols
+    ) { minRs, cap, minVol, wlOnly, wlSet ->
+        AdvancedFilterTuple(minRs, cap, minVol, wlOnly, wlSet)
+    }
+
     val filteredScreenerStocks: StateFlow<List<ScreenerStock>> = combine(
         _screenerStocks,
         _activePreset,
         _activeSort,
-        _selectedSector
-    ) { stocks, preset, sort, sector ->
+        _selectedSector,
+        advancedFiltersFlow
+    ) { stocks, preset, sort, sector, adv ->
         var list = stocks
 
-        // Filter by Sector
         if (sector != "All") {
             list = list.filter { it.sector.contains(sector, ignoreCase = true) }
         }
 
-        // Filter by Preset
+        if (adv.minRs > 0) {
+            list = list.filter { it.rsScore >= adv.minRs }
+        }
+
+        if (adv.capCategory != "All") {
+            list = list.filter { it.marketCapCategory.equals(adv.capCategory, ignoreCase = true) }
+        }
+
+        if (adv.minVol > 0f) {
+            list = list.filter { it.volumeMultiplier >= adv.minVol }
+        }
+
+        if (adv.watchlistOnly) {
+            list = list.filter { it.symbol.uppercase() in adv.watchlistSymbols }
+        }
+
         list = when (preset) {
             ScreenerPreset.ALL -> list
             ScreenerPreset.SUPER_LEADERS -> list.filter { it.rsScore >= 95 }
@@ -181,10 +225,9 @@ class MarketEdgeViewModel(application: Application) : AndroidViewModel(applicati
             ScreenerPreset.NEAR_52W -> list.filter { it.isNear52WHigh }
         }
 
-        // Sort
         when (sort) {
             ScreenerSort.RS_DESC -> list.sortedByDescending { it.rsScore }
-            ScreenerSort.NEAR_52W_HIGH -> list.sortedByDescending { it.distanceFrom52WHighPercent } // closer to 0 is higher
+            ScreenerSort.NEAR_52W_HIGH -> list.sortedByDescending { it.distanceFrom52WHighPercent }
             ScreenerSort.VOLUME_SURGE -> list.sortedByDescending { it.volumeMultiplier }
             ScreenerSort.DAY_CHANGE -> list.sortedByDescending { it.changePercent }
             ScreenerSort.PRICE_DESC -> list.sortedByDescending { it.currentPrice }
@@ -206,20 +249,148 @@ class MarketEdgeViewModel(application: Application) : AndroidViewModel(applicati
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    // Global Search Matches
+    // Global Search Matches (Ticker, Company, Sector, or Pattern)
     val searchResults: StateFlow<List<ScreenerStock>> = combine(
         _screenerStocks,
         _globalSearchQuery
     ) { stocks, query ->
         if (query.isBlank()) emptyList()
         else {
-            stocks.filter {
-                it.symbol.contains(query, ignoreCase = true) ||
-                it.name.contains(query, ignoreCase = true) ||
-                it.sector.contains(query, ignoreCase = true)
+            val q = query.trim()
+            stocks.filter { stock ->
+                stock.symbol.contains(q, ignoreCase = true) ||
+                    stock.name.contains(q, ignoreCase = true) ||
+                    stock.sector.contains(q, ignoreCase = true) ||
+                    stock.patterns.any { it.contains(q, ignoreCase = true) }
             }
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    init {
+        startStreamingEngine()
+        startScheduledCronLoop()
+        runInitialValidationSync()
+    }
+
+    private fun runInitialValidationSync() {
+        viewModelScope.launch {
+            // Initial boot validation & cache persistence without blocking UI
+            pipelineCoordinator.executeCycle(
+                triggerType = "BOOT",
+                simulateSourceFailure = false,
+                generateAiSummary = false,
+                onBundlePublished = ::publishValidatedBundle
+            )
+        }
+    }
+
+    private fun startScheduledCronLoop() {
+        viewModelScope.launch {
+            while (true) {
+                delay(10_000L)
+                val current = pipelineStatus.value
+                if (current.isCronEnabled && !current.isRunning && System.currentTimeMillis() >= current.nextRunTimestampMs) {
+                    pipelineCoordinator.executeCycle(
+                        triggerType = "CRON",
+                        simulateSourceFailure = false,
+                        generateAiSummary = current.autoAiSummaryEnabled,
+                        onBundlePublished = ::publishValidatedBundle
+                    )
+                }
+            }
+        }
+    }
+
+    private fun publishValidatedBundle(bundle: ValidatedMarketBundle) {
+        _pulseData.value = bundle.pulse
+        _indices.value = bundle.indices
+        _screenerStocks.value = bundle.stocks
+        _earningsResults.value = bundle.earnings
+        _upcomingEarnings.value = bundle.upcomingEarnings
+    }
+
+    private fun startStreamingEngine() {
+        viewModelScope.launch {
+            while (true) {
+                delay(1000)
+                if (_isLiveStreaming.value) {
+                    _streamTick.value += 1
+                    val delta50 = (kotlin.random.Random.nextDouble() - 0.49) * 2.8
+                    val delta500 = delta50 * 0.94
+                    val currentPulse = _pulseData.value
+                    val new50 = currentPulse.nifty50Level + delta50
+                    val new50Chg = currentPulse.nifty50Change + delta50
+                    val prevClose50 = 25255.05
+                    val new50Pct = (new50Chg / prevClose50) * 100
+
+                    val new500 = currentPulse.nifty500Level + delta500
+                    val new500Chg = currentPulse.nifty500Change + delta500
+                    val prevClose500 = 23566.90
+                    val new500Pct = (new500Chg / prevClose500) * 100
+
+                    _pulseData.value = currentPulse.copy(
+                        nifty50Level = new50,
+                        nifty50Change = new50Chg,
+                        nifty50ChangePercent = new50Pct,
+                        nifty500Level = new500,
+                        nifty500Change = new500Chg,
+                        nifty500ChangePercent = new500Pct
+                    )
+                }
+            }
+        }
+    }
+
+    // Pipeline Controls
+    fun setPipelineMonitorOpen(open: Boolean) {
+        _isPipelineMonitorOpen.value = open
+    }
+
+    fun setCronSchedule(schedule: CronSchedule) {
+        pipelineCoordinator.setSchedule(schedule)
+    }
+
+    fun setCronEnabled(enabled: Boolean) {
+        pipelineCoordinator.setCronEnabled(enabled)
+    }
+
+    fun setAutoAiSummaryEnabled(enabled: Boolean) {
+        pipelineCoordinator.setAutoAiSummaryEnabled(enabled)
+    }
+
+    fun triggerManualPipelineSync(simulateFailure: Boolean = false) {
+        viewModelScope.launch {
+            pipelineCoordinator.executeCycle(
+                triggerType = if (simulateFailure) "FAILOVER_TEST" else "MANUAL",
+                simulateSourceFailure = simulateFailure,
+                generateAiSummary = !simulateFailure && pipelineStatus.value.autoAiSummaryEnabled,
+                onBundlePublished = ::publishValidatedBundle
+            )
+        }
+    }
+
+    fun refreshAiMarketSummary() {
+        viewModelScope.launch {
+            pipelineCoordinator.generateAiMarketSummaryOnly(
+                ValidatedMarketBundle(
+                    pulse = _pulseData.value,
+                    indices = _indices.value,
+                    stocks = _screenerStocks.value,
+                    earnings = _earningsResults.value,
+                    upcomingEarnings = _upcomingEarnings.value
+                )
+            )
+        }
+    }
+
+    fun clearAuditLogs() {
+        viewModelScope.launch { auditDao.clearLogs() }
+    }
+
+    // Navigation & Discovery
+    fun toggleStreaming() {
+        _isLiveStreaming.value = !_isLiveStreaming.value
+    }
 
     fun selectTab(tab: TerminalTab) {
         _currentTab.value = tab
@@ -229,6 +400,15 @@ class MarketEdgeViewModel(application: Application) : AndroidViewModel(applicati
     fun openStockDetail(stock: ScreenerStock) {
         _selectedStock.value = stock
         _isSearchOpen.value = false
+        viewModelScope.launch {
+            recentStockDao.recordView(
+                RecentStockEntity(
+                    symbol = stock.symbol,
+                    companyName = stock.name,
+                    viewedAtMs = System.currentTimeMillis()
+                )
+            )
+        }
     }
 
     fun openStockBySymbol(symbol: String) {
@@ -236,6 +416,13 @@ class MarketEdgeViewModel(application: Application) : AndroidViewModel(applicati
         if (stock != null) {
             openStockDetail(stock)
         }
+    }
+
+    fun openSectorInScreener(sector: String) {
+        _selectedSector.value = sector
+        _activePreset.value = ScreenerPreset.ALL
+        _selectedStock.value = null
+        _currentTab.value = TerminalTab.SCREENER
     }
 
     fun closeStockDetail() {
@@ -251,6 +438,25 @@ class MarketEdgeViewModel(application: Application) : AndroidViewModel(applicati
         _globalSearchQuery.value = query
     }
 
+    // Watchlist Actions
+    fun toggleWatchlist(stock: ScreenerStock) {
+        viewModelScope.launch {
+            val isSaved = stock.symbol.uppercase() in watchlistSymbols.value
+            if (isSaved) {
+                watchlistDao.removeFromWatchlist(stock.symbol)
+            } else {
+                watchlistDao.addToWatchlist(
+                    WatchlistItemEntity(
+                        symbol = stock.symbol,
+                        companyName = stock.name,
+                        addedAtMs = System.currentTimeMillis()
+                    )
+                )
+            }
+        }
+    }
+
+    // Screener Filter & Saved Screener Actions
     fun setScreenerPreset(preset: ScreenerPreset) {
         _activePreset.value = preset
     }
@@ -261,6 +467,68 @@ class MarketEdgeViewModel(application: Application) : AndroidViewModel(applicati
 
     fun setScreenerSector(sector: String) {
         _selectedSector.value = sector
+    }
+
+    fun setMinRsFilter(minRs: Int) {
+        _minRsFilter.value = minRs
+    }
+
+    fun setMarketCapFilter(cap: String) {
+        _marketCapFilter.value = cap
+    }
+
+    fun setMinVolumeFilter(minVol: Float) {
+        _minVolumeFilter.value = minVol
+    }
+
+    fun setWatchlistOnlyFilter(only: Boolean) {
+        _watchlistOnlyFilter.value = only
+    }
+
+    fun resetScreenerFilters() {
+        _activePreset.value = ScreenerPreset.ALL
+        _selectedSector.value = "All"
+        _minRsFilter.value = 0
+        _marketCapFilter.value = "All"
+        _minVolumeFilter.value = 0f
+        _watchlistOnlyFilter.value = false
+    }
+
+    fun saveCurrentScreener(name: String) {
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) return
+        viewModelScope.launch {
+            savedScreenerDao.insertScreener(
+                SavedScreenerEntity(
+                    name = trimmed,
+                    presetName = _activePreset.value.name,
+                    sector = _selectedSector.value,
+                    minRsScore = _minRsFilter.value,
+                    marketCapFilter = _marketCapFilter.value,
+                    minVolumeMultiplier = _minVolumeFilter.value,
+                    sortName = _activeSort.value.name
+                )
+            )
+        }
+    }
+
+    fun applySavedScreener(saved: SavedScreenerEntity) {
+        _activePreset.value = ScreenerPreset.values().firstOrNull { it.name == saved.presetName } ?: ScreenerPreset.ALL
+        _selectedSector.value = saved.sector
+        _minRsFilter.value = saved.minRsScore
+        _marketCapFilter.value = saved.marketCapFilter
+        _minVolumeFilter.value = saved.minVolumeMultiplier
+        _activeSort.value = ScreenerSort.values().firstOrNull { it.name == saved.sortName } ?: ScreenerSort.RS_DESC
+        _watchlistOnlyFilter.value = false
+        _selectedStock.value = null
+        _currentTab.value = TerminalTab.SCREENER
+        _isSearchOpen.value = false
+    }
+
+    fun deleteSavedScreener(id: Long) {
+        viewModelScope.launch {
+            savedScreenerDao.deleteScreener(id)
+        }
     }
 
     fun setEarningsFilter(filter: String) {
@@ -276,11 +544,7 @@ class MarketEdgeViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     fun refreshAll() {
-        _pulseData.value = MarketRepository.getMarketPulse()
-        _indices.value = MarketRepository.getIndices()
-        _screenerStocks.value = MarketRepository.getScreenerStocks()
-        _earningsResults.value = MarketRepository.getEarningsResults()
-        _upcomingEarnings.value = MarketRepository.getUpcomingEarnings()
+        triggerManualPipelineSync(simulateFailure = false)
     }
 
     fun saveThesis(

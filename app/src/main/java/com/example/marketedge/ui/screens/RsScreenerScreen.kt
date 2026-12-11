@@ -30,18 +30,17 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.marketedge.data.local.SavedScreenerEntity
 import com.example.marketedge.model.ScreenerStock
 import com.example.marketedge.ui.ScreenerPreset
 import com.example.marketedge.ui.ScreenerSort
-import com.example.marketedge.ui.components.RangeBar52W
-import com.example.marketedge.ui.components.RsScoreBadge
-import com.example.marketedge.ui.components.VolumeSurgeBadge
+import com.example.marketedge.ui.ScreenerViewMode
+import com.example.marketedge.ui.components.*
 import com.example.ui.theme.*
 
 /**
- * Relative Strength (RS) Screener list view for Nifty 500 stocks.
- * Displays ticker symbols, current price, and calculated momentum score
- * along with alpha vs benchmark, technical moving average alignment, and pattern tags.
+ * Relative Strength (RS) Screener for Nifty 500 stocks.
+ * Supports Cards, Dense Table, and Visual Heatmap views, saved screeners, and advanced filters.
  */
 @Composable
 fun RsScreenerScreen(
@@ -49,16 +48,49 @@ fun RsScreenerScreen(
     activePreset: ScreenerPreset,
     activeSort: ScreenerSort,
     selectedSector: String,
+    minRsFilter: Int = 0,
+    marketCapFilter: String = "All",
+    minVolumeFilter: Float = 0f,
+    watchlistOnly: Boolean = false,
+    watchlistSymbols: Set<String> = emptySet(),
+    savedScreeners: List<SavedScreenerEntity> = emptyList(),
     onPresetSelect: (ScreenerPreset) -> Unit,
     onSortSelect: (ScreenerSort) -> Unit,
     onSectorSelect: (String) -> Unit,
+    onMinRsChange: (Int) -> Unit = {},
+    onMarketCapChange: (String) -> Unit = {},
+    onMinVolumeChange: (Float) -> Unit = {},
+    onWatchlistOnlyChange: (Boolean) -> Unit = {},
+    onResetAllFilters: () -> Unit = {},
+    onSaveScreener: (String) -> Unit = {},
+    onApplySavedScreener: (SavedScreenerEntity) -> Unit = {},
+    onDeleteSavedScreener: (Long) -> Unit = {},
+    onToggleWatchlist: (ScreenerStock) -> Unit = {},
     onStockClick: (ScreenerStock) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var showSortMenu by remember { mutableStateOf(false) }
-    var isTableView by remember { mutableStateOf(false) }
+    var viewMode by remember { mutableStateOf(ScreenerViewMode.CARDS) }
     var inlineSearchQuery by remember { mutableStateOf("") }
     var isMomentumInfoExpanded by remember { mutableStateOf(false) }
+    var isAdvancedFiltersOpen by remember { mutableStateOf(false) }
+    var showSaveDialog by remember { mutableStateOf(false) }
+
+    val activeAdvancedCount = remember(minRsFilter, marketCapFilter, minVolumeFilter, watchlistOnly) {
+        var count = 0
+        if (minRsFilter > 0) count++
+        if (marketCapFilter != "All") count++
+        if (minVolumeFilter > 0f) count++
+        if (watchlistOnly) count++
+        count
+    }
+
+    if (showSaveDialog) {
+        SaveScreenerDialog(
+            onSave = onSaveScreener,
+            onDismiss = { showSaveDialog = false }
+        )
+    }
 
     val sectors = listOf(
         "All", "Electronics / EMS", "Retail", "Power T&D / Infra",
@@ -137,7 +169,7 @@ fun RsScreenerScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        // View Toggle: Card vs Dense Table
+                        // View Toggle: Cards vs Table vs Heatmap
                         Row(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(8.dp))
@@ -146,32 +178,47 @@ fun RsScreenerScreen(
                                 .padding(2.dp)
                         ) {
                             IconButton(
-                                onClick = { isTableView = false },
+                                onClick = { viewMode = ScreenerViewMode.CARDS },
                                 modifier = Modifier
                                     .size(28.dp)
                                     .clip(RoundedCornerShape(6.dp))
-                                    .background(if (!isTableView) CyanRSDark else Color.Transparent)
+                                    .background(if (viewMode == ScreenerViewMode.CARDS) CyanRSDark else Color.Transparent)
                                     .testTag("view_mode_cards_button")
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.ViewAgenda,
                                     contentDescription = "Card View",
-                                    tint = if (!isTableView) CyanRS else TextSecondary,
+                                    tint = if (viewMode == ScreenerViewMode.CARDS) CyanRS else TextSecondary,
                                     modifier = Modifier.size(15.dp)
                                 )
                             }
                             IconButton(
-                                onClick = { isTableView = true },
+                                onClick = { viewMode = ScreenerViewMode.TABLE },
                                 modifier = Modifier
                                     .size(28.dp)
                                     .clip(RoundedCornerShape(6.dp))
-                                    .background(if (isTableView) CyanRSDark else Color.Transparent)
+                                    .background(if (viewMode == ScreenerViewMode.TABLE) CyanRSDark else Color.Transparent)
                                     .testTag("view_mode_table_button")
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.TableChart,
                                     contentDescription = "Table View",
-                                    tint = if (isTableView) CyanRS else TextSecondary,
+                                    tint = if (viewMode == ScreenerViewMode.TABLE) CyanRS else TextSecondary,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                            }
+                            IconButton(
+                                onClick = { viewMode = ScreenerViewMode.HEATMAP },
+                                modifier = Modifier
+                                    .size(28.dp)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(if (viewMode == ScreenerViewMode.HEATMAP) CyanRSDark else Color.Transparent)
+                                    .testTag("view_mode_heatmap_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.GridView,
+                                    contentDescription = "Heatmap View",
+                                    tint = if (viewMode == ScreenerViewMode.HEATMAP) CyanRS else TextSecondary,
                                     modifier = Modifier.size(15.dp)
                                 )
                             }
@@ -404,6 +451,70 @@ fun RsScreenerScreen(
                     }
                 }
 
+                Spacer(modifier = Modifier.height(8.dp))
+
+                // Saved Screeners + Advanced Filters Toggle Row
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        color = if (isAdvancedFiltersOpen || activeAdvancedCount > 0) CyanRSDark else TerminalCard,
+                        shape = MarketRadius.Pill,
+                        border = androidx.compose.foundation.BorderStroke(
+                            1.dp,
+                            if (isAdvancedFiltersOpen || activeAdvancedCount > 0) CyanRS else TerminalBorder
+                        ),
+                        modifier = Modifier
+                            .clickable { isAdvancedFiltersOpen = !isAdvancedFiltersOpen }
+                            .testTag("screener_advanced_filters_toggle")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Tune,
+                                contentDescription = "Advanced Filters",
+                                tint = if (isAdvancedFiltersOpen || activeAdvancedCount > 0) CyanRS else TextSecondary,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Spacer(modifier = Modifier.width(5.dp))
+                            Text(
+                                text = if (activeAdvancedCount > 0) "Filters ($activeAdvancedCount)" else "Filters",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (isAdvancedFiltersOpen || activeAdvancedCount > 0) CyanRS else TextSecondary
+                            )
+                        }
+                    }
+
+                    SavedScreenersBar(
+                        savedScreeners = savedScreeners,
+                        onApplySaved = onApplySavedScreener,
+                        onDeleteSaved = onDeleteSavedScreener,
+                        onOpenSaveDialog = { showSaveDialog = true },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
+                AdvancedScreenerFilterPanel(
+                    visible = isAdvancedFiltersOpen,
+                    minRsFilter = minRsFilter,
+                    marketCapFilter = marketCapFilter,
+                    minVolumeFilter = minVolumeFilter,
+                    watchlistOnly = watchlistOnly,
+                    onMinRsChange = onMinRsChange,
+                    onMarketCapChange = onMarketCapChange,
+                    onMinVolumeChange = onMinVolumeChange,
+                    onWatchlistOnlyChange = onWatchlistOnlyChange,
+                    onResetAll = {
+                        inlineSearchQuery = ""
+                        onResetAllFilters()
+                    }
+                )
+
                 Spacer(modifier = Modifier.height(6.dp))
 
                 // Match count & active sort indicator
@@ -412,7 +523,7 @@ fun RsScreenerScreen(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
-                        text = "Viewing ${displayedStocks.size} Nifty 500 stocks",
+                        text = "Viewing ${displayedStocks.size} Nifty 500 stocks (${viewMode.label})",
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
                         fontFamily = FontFamily.Monospace,
@@ -460,8 +571,7 @@ fun RsScreenerScreen(
                         OutlinedButton(
                             onClick = {
                                 inlineSearchQuery = ""
-                                onPresetSelect(ScreenerPreset.ALL)
-                                onSectorSelect("All")
+                                onResetAllFilters()
                             },
                             border = androidx.compose.foundation.BorderStroke(1.dp, CyanRS)
                         ) {
@@ -470,24 +580,37 @@ fun RsScreenerScreen(
                     }
                 }
             }
-        } else if (isTableView) {
-            // DENSE INSTITUTIONAL TABLE LIST VIEW
-            item {
-                TableHeaderRow()
+        } else when (viewMode) {
+            ScreenerViewMode.HEATMAP -> {
+                item {
+                    ScreenerStockHeatmapGrid(
+                        stocks = displayedStocks,
+                        onStockClick = onStockClick
+                    )
+                }
             }
-            items(displayedStocks, key = { it.symbol }) { stock ->
-                ScreenerStockTableRow(
-                    stock = stock,
-                    onClick = { onStockClick(stock) }
-                )
+
+            ScreenerViewMode.TABLE -> {
+                item {
+                    TableHeaderRow()
+                }
+                items(displayedStocks, key = { it.symbol }) { stock ->
+                    ScreenerStockTableRow(
+                        stock = stock,
+                        onClick = { onStockClick(stock) }
+                    )
+                }
             }
-        } else {
-            // RICH MOMENTUM CARD VIEW
-            items(displayedStocks, key = { it.symbol }) { stock ->
-                ScreenerStockCard(
-                    stock = stock,
-                    onClick = { onStockClick(stock) }
-                )
+
+            ScreenerViewMode.CARDS -> {
+                items(displayedStocks, key = { it.symbol }) { stock ->
+                    ScreenerStockCard(
+                        stock = stock,
+                        isWatchlisted = stock.symbol.uppercase() in watchlistSymbols,
+                        onToggleWatchlist = { onToggleWatchlist(stock) },
+                        onClick = { onStockClick(stock) }
+                    )
+                }
             }
         }
     }
@@ -500,6 +623,8 @@ fun RsScreenerScreen(
 @Composable
 private fun ScreenerStockCard(
     stock: ScreenerStock,
+    isWatchlisted: Boolean = false,
+    onToggleWatchlist: () -> Unit = {},
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -521,7 +646,7 @@ private fun ScreenerStockCard(
             .padding(14.dp)
             .testTag("stock_card_${stock.symbol}")
     ) {
-        // Row 1: Ticker Symbol, Market Cap, Sector, and Calculated Momentum Score Badge
+        // Row 1: Ticker Symbol, Market Cap, Sector, Watchlist Star & Calculated Momentum Score Badge
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -582,9 +707,24 @@ private fun ScreenerStockCard(
                 )
             }
 
-            // Price and Calculated Momentum Score
-            Column(horizontalAlignment = Alignment.End) {
-                RsScoreBadge(rsScore = stock.rsScore)
+            // Watchlist star + Price + RS Score
+            Row(verticalAlignment = Alignment.Top) {
+                IconButton(
+                    onClick = onToggleWatchlist,
+                    modifier = Modifier
+                        .size(32.dp)
+                        .testTag("screener_watchlist_${stock.symbol}")
+                ) {
+                    Icon(
+                        imageVector = if (isWatchlisted) Icons.Default.Star else Icons.Default.StarBorder,
+                        contentDescription = if (isWatchlisted) "Remove ${stock.symbol} from watchlist" else "Add ${stock.symbol} to watchlist",
+                        tint = if (isWatchlisted) AmberGold else TextTertiary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(4.dp))
+                Column(horizontalAlignment = Alignment.End) {
+                    RsScoreBadge(rsScore = stock.rsScore)
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text = "₹${String.format("%,.2f", stock.currentPrice)}",
@@ -593,13 +733,14 @@ private fun ScreenerStockCard(
                     fontFamily = FontFamily.Monospace,
                     color = TextPrimary
                 )
-                Text(
-                    text = "${if (isPositive) "+" else ""}${String.format("%.2f", stock.changePercent)}%",
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = FontFamily.Monospace,
-                    color = if (isPositive) BullishGreen else BearishRed
-                )
+                    Text(
+                        text = "${if (isPositive) "+" else ""}${String.format("%.2f", stock.changePercent)}%",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.Monospace,
+                        color = if (isPositive) BullishGreen else BearishRed
+                    )
+                }
             }
         }
 
