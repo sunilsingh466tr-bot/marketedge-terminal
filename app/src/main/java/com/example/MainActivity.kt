@@ -22,7 +22,11 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.activity.compose.BackHandler
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.marketedge.ai.AiUiState
+import com.example.marketedge.ai.GeminiResearchViewModel
+import com.example.marketedge.ai.configureAppCheck
 import com.example.marketedge.model.IndexCategory
 import com.example.marketedge.ui.*
 import com.example.marketedge.ui.components.GlobalSearchDialog
@@ -33,16 +37,26 @@ import com.example.ui.theme.*
 class MainActivity : ComponentActivity() {
 
     private val viewModel: MarketEdgeViewModel by viewModels()
+    private val aiViewModel: GeminiResearchViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        // STEP 1: Configure Firebase App Check with launch intent before any UI, ViewModels, or Firebase operations
+        configureAppCheck(this, intent)
+
         enableEdgeToEdge()
 
+        // STEP 2: Initialize UI
         setContent {
             val isDarkTheme by viewModel.isDarkTheme.collectAsStateWithLifecycle()
 
             MarketEdgeTheme(darkTheme = isDarkTheme) {
-                MainTerminalApp(viewModel = viewModel, isDarkTheme = isDarkTheme)
+                MainTerminalApp(
+                    viewModel = viewModel,
+                    aiViewModel = aiViewModel,
+                    isDarkTheme = isDarkTheme
+                )
             }
         }
     }
@@ -51,6 +65,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun MainTerminalApp(
     viewModel: MarketEdgeViewModel,
+    aiViewModel: GeminiResearchViewModel,
     isDarkTheme: Boolean
 ) {
     val currentTab by viewModel.currentTab.collectAsStateWithLifecycle()
@@ -70,6 +85,7 @@ fun MainTerminalApp(
     val selectedSector by viewModel.selectedSector.collectAsStateWithLifecycle()
 
     val earningsResults by viewModel.filteredEarningsResults.collectAsStateWithLifecycle()
+    val allEarningsResults by viewModel.earningsResults.collectAsStateWithLifecycle()
     val upcomingEarnings by viewModel.upcomingEarnings.collectAsStateWithLifecycle()
     val earningsFilter by viewModel.earningsFilter.collectAsStateWithLifecycle()
 
@@ -77,6 +93,11 @@ fun MainTerminalApp(
     val activeStockThesis by viewModel.activeStockThesis.collectAsStateWithLifecycle()
     val isLiveStreaming by viewModel.isLiveStreaming.collectAsStateWithLifecycle()
     val streamTick by viewModel.streamTick.collectAsStateWithLifecycle()
+
+    val aiMessages by aiViewModel.chatMessages.collectAsStateWithLifecycle()
+    val aiChatUiState by aiViewModel.chatUiState.collectAsStateWithLifecycle()
+    val aiFocusedStock by aiViewModel.focusedStock.collectAsStateWithLifecycle()
+    val stockBriefStates by aiViewModel.stockBriefStates.collectAsStateWithLifecycle()
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val isDesktop = maxWidth >= 760.dp
@@ -114,8 +135,10 @@ fun MainTerminalApp(
                         isDarkTheme = isDarkTheme,
                         isLiveStreaming = isLiveStreaming,
                         streamTick = streamTick,
+                        isAiActive = currentTab == TerminalTab.AI_RESEARCH,
                         onToggleStream = { viewModel.toggleStreaming() },
                         onToggleTheme = { viewModel.toggleTheme() },
+                        onAiClick = { viewModel.selectTab(TerminalTab.AI_RESEARCH) },
                         onSearchClick = { viewModel.setSearchOpen(true) },
                         onRefreshClick = { viewModel.refreshAll() }
                     )
@@ -172,6 +195,14 @@ fun MainTerminalApp(
                                             StockDetailScreen(
                                                 stock = previewStock,
                                                 savedThesis = activeStockThesis,
+                                                aiBriefState = stockBriefStates[previewStock.symbol] ?: AiUiState.Idle,
+                                                onGenerateAiBrief = {
+                                                    aiViewModel.generateStockBrief(previewStock, activeStockThesis)
+                                                },
+                                                onAskAiAboutStock = {
+                                                    aiViewModel.focusOnStock(previewStock)
+                                                    viewModel.selectTab(TerminalTab.AI_RESEARCH)
+                                                },
                                                 onSaveThesis = { thesis, catalysts, target, risks ->
                                                     viewModel.saveThesis(
                                                         symbol = previewStock.symbol,
@@ -207,6 +238,29 @@ fun MainTerminalApp(
                                 )
                             }
 
+                            TerminalTab.AI_RESEARCH -> {
+                                val focusedThesis = aiFocusedStock?.let { focus ->
+                                    savedTheses.firstOrNull { it.symbol.equals(focus.symbol, ignoreCase = true) }
+                                }
+                                AiResearchScreen(
+                                    messages = aiMessages,
+                                    uiState = aiChatUiState,
+                                    focusedStock = aiFocusedStock,
+                                    onClearFocusStock = { aiViewModel.focusOnStock(null) },
+                                    onSendPrompt = { prompt ->
+                                        aiViewModel.sendChatPrompt(
+                                            userPrompt = prompt,
+                                            pulse = pulseData,
+                                            allStocks = allStocks,
+                                            earnings = allEarningsResults,
+                                            savedThesisForFocusedStock = focusedThesis
+                                        )
+                                    },
+                                    onCancelGeneration = { aiViewModel.cancelActiveChat() },
+                                    onClearChat = { aiViewModel.clearChat() }
+                                )
+                            }
+
                             TerminalTab.WEB_TERMINAL -> {
                                 WebTerminalScreen()
                             }
@@ -232,8 +286,10 @@ fun MainTerminalApp(
                             isDarkTheme = isDarkTheme,
                             isLiveStreaming = isLiveStreaming,
                             streamTick = streamTick,
+                            isAiActive = currentTab == TerminalTab.AI_RESEARCH,
                             onToggleStream = { viewModel.toggleStreaming() },
                             onToggleTheme = { viewModel.toggleTheme() },
+                            onAiClick = { viewModel.selectTab(TerminalTab.AI_RESEARCH) },
                             onSearchClick = { viewModel.setSearchOpen(true) },
                             onRefreshClick = { viewModel.refreshAll() }
                         )
@@ -254,13 +310,22 @@ fun MainTerminalApp(
                         .padding(innerPadding)
                 ) {
                     if (selectedStock != null) {
+                        val currentStock = selectedStock!!
                         StockDetailScreen(
-                            stock = selectedStock!!,
+                            stock = currentStock,
                             savedThesis = activeStockThesis,
+                            aiBriefState = stockBriefStates[currentStock.symbol] ?: AiUiState.Idle,
+                            onGenerateAiBrief = {
+                                aiViewModel.generateStockBrief(currentStock, activeStockThesis)
+                            },
+                            onAskAiAboutStock = {
+                                aiViewModel.focusOnStock(currentStock)
+                                viewModel.selectTab(TerminalTab.AI_RESEARCH)
+                            },
                             onSaveThesis = { thesis, catalysts, target, risks ->
                                 viewModel.saveThesis(
-                                    symbol = selectedStock!!.symbol,
-                                    companyName = selectedStock!!.name,
+                                    symbol = currentStock.symbol,
+                                    companyName = currentStock.name,
                                     thesisText = thesis,
                                     catalysts = catalysts,
                                     targetValuation = target,
@@ -314,6 +379,30 @@ fun MainTerminalApp(
                                     theses = savedTheses,
                                     onSelectStock = { symbol -> viewModel.openStockBySymbol(symbol) },
                                     onDeleteThesis = { symbol -> viewModel.deleteThesis(symbol) }
+                                )
+                            }
+
+                            TerminalTab.AI_RESEARCH -> {
+                                BackHandler { viewModel.selectTab(TerminalTab.PULSE) }
+                                val focusedThesis = aiFocusedStock?.let { focus ->
+                                    savedTheses.firstOrNull { it.symbol.equals(focus.symbol, ignoreCase = true) }
+                                }
+                                AiResearchScreen(
+                                    messages = aiMessages,
+                                    uiState = aiChatUiState,
+                                    focusedStock = aiFocusedStock,
+                                    onClearFocusStock = { aiViewModel.focusOnStock(null) },
+                                    onSendPrompt = { prompt ->
+                                        aiViewModel.sendChatPrompt(
+                                            userPrompt = prompt,
+                                            pulse = pulseData,
+                                            allStocks = allStocks,
+                                            earnings = allEarningsResults,
+                                            savedThesisForFocusedStock = focusedThesis
+                                        )
+                                    },
+                                    onCancelGeneration = { aiViewModel.cancelActiveChat() },
+                                    onClearChat = { aiViewModel.clearChat() }
                                 )
                             }
 
@@ -390,6 +479,7 @@ fun TerminalNavigationRail(
             Triple(TerminalTab.SCREENER, Icons.Default.QueryStats, "Screener"),
             Triple(TerminalTab.EARNINGS, Icons.Default.Assessment, "Earnings"),
             Triple(TerminalTab.SAVED_NOTES, Icons.Default.Bookmarks, "Theses"),
+            Triple(TerminalTab.AI_RESEARCH, Icons.Default.AutoAwesome, "AI"),
             Triple(TerminalTab.WEB_TERMINAL, Icons.Default.Language, "Web")
         )
 

@@ -24,6 +24,10 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.ui.res.stringResource
+import com.example.R
+import com.example.marketedge.ai.AiUiState
 import com.example.marketedge.data.local.ThesisNoteEntity
 import com.example.marketedge.model.ScreenerStock
 import com.example.marketedge.ui.components.CandlestickChart
@@ -37,6 +41,9 @@ import com.example.ui.theme.*
 fun StockDetailScreen(
     stock: ScreenerStock,
     savedThesis: ThesisNoteEntity?,
+    aiBriefState: AiUiState = AiUiState.Idle,
+    onGenerateAiBrief: () -> Unit = {},
+    onAskAiAboutStock: () -> Unit = {},
     onSaveThesis: (thesis: String, catalysts: String, target: String, risks: String) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier
@@ -171,6 +178,16 @@ fun StockDetailScreen(
                 stats = stock.quantStats,
                 currentPrice = stock.currentPrice,
                 symbol = stock.symbol
+            )
+        }
+
+        // Gemini AI Research Brief Section
+        item {
+            StockAiBriefSection(
+                symbol = stock.symbol,
+                briefState = aiBriefState,
+                onGenerateBrief = onGenerateAiBrief,
+                onAskFollowUp = onAskAiAboutStock
             )
         }
 
@@ -368,6 +385,224 @@ private fun PatternScannerSection(patterns: List<String>) {
                         color = CyanRS
                     )
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StockAiBriefSection(
+    symbol: String,
+    briefState: AiUiState,
+    onGenerateBrief: () -> Unit,
+    onAskFollowUp: () -> Unit
+) {
+    val isBusy = briefState is AiUiState.Loading || briefState is AiUiState.Streaming
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(TerminalSurface)
+            .border(1.dp, CyanRS.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
+            .padding(14.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.weight(1f)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(CyanRS.copy(alpha = 0.14f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.AutoAwesome,
+                        contentDescription = stringResource(R.string.ai_stock_brief_title),
+                        tint = CyanRS,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Column {
+                    Text(
+                        text = stringResource(R.string.ai_stock_brief_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Black,
+                        letterSpacing = 0.8.sp,
+                        color = CyanRS
+                    )
+                    Text(
+                        text = stringResource(R.string.ai_stock_brief_subtitle),
+                        fontSize = 10.sp,
+                        color = TextSecondary
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        when (briefState) {
+            is AiUiState.Idle -> {
+                Text(
+                    text = "Generate a live Gemini synthesis of $symbol's moving averages, RS momentum, volatility profile, and management guidance.",
+                    fontSize = 11.sp,
+                    lineHeight = 17.sp,
+                    color = TextSecondary
+                )
+            }
+
+            is AiUiState.Loading -> {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(TerminalCard)
+                        .padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp,
+                        color = CyanRS
+                    )
+                    Text(
+                        text = "Analyzing $symbol telemetry & concall notes…",
+                        fontSize = 12.sp,
+                        color = TextSecondary
+                    )
+                }
+            }
+
+            is AiUiState.Streaming -> {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(TerminalCard)
+                        .padding(12.dp)
+                ) {
+                    Text(
+                        text = briefState.text,
+                        fontSize = 12.sp,
+                        lineHeight = 18.sp,
+                        color = TextPrimary
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    LinearProgressIndicator(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(2.dp),
+                        color = CyanRS,
+                        trackColor = TerminalBorder
+                    )
+                }
+            }
+
+            is AiUiState.Success -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(TerminalCard)
+                        .padding(12.dp)
+                        .testTag("stock_ai_brief_result")
+                ) {
+                    Text(
+                        text = briefState.text,
+                        fontSize = 12.sp,
+                        lineHeight = 18.sp,
+                        color = TextPrimary
+                    )
+                }
+            }
+
+            is AiUiState.Error -> {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(BearishRed.copy(alpha = 0.10f))
+                        .border(1.dp, BearishRed.copy(alpha = 0.4f), RoundedCornerShape(8.dp))
+                        .padding(10.dp)
+                        .testTag("stock_ai_brief_error")
+                ) {
+                    Text(
+                        text = briefState.message,
+                        fontSize = 11.sp,
+                        lineHeight = 16.sp,
+                        color = BearishRed
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Button(
+                onClick = onGenerateBrief,
+                enabled = !isBusy,
+                colors = ButtonDefaults.buttonColors(containerColor = CyanRS),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("stock_generate_ai_brief_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Default.AutoAwesome,
+                    contentDescription = null,
+                    tint = TerminalSurface,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = when (briefState) {
+                        is AiUiState.Success -> stringResource(R.string.ai_regenerate_brief)
+                        is AiUiState.Error -> stringResource(R.string.ai_retry)
+                        else -> stringResource(R.string.ai_generate_brief)
+                    },
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = TerminalSurface
+                )
+            }
+
+            OutlinedButton(
+                onClick = onAskFollowUp,
+                border = BorderStroke(1.dp, CyanRS.copy(alpha = 0.5f)),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("stock_ask_ai_followup_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Default.ChatBubbleOutline,
+                    contentDescription = null,
+                    tint = CyanRS,
+                    modifier = Modifier.size(15.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = stringResource(R.string.ai_ask_followup),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = CyanRS
+                )
             }
         }
     }

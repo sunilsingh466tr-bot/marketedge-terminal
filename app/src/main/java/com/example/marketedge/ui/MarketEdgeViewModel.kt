@@ -17,6 +17,7 @@ enum class TerminalTab(val label: String) {
     SCREENER("RS Screener"),
     EARNINGS("Earnings"),
     SAVED_NOTES("My Theses"),
+    AI_RESEARCH("AI Copilot"),
     WEB_TERMINAL("Web View")
 }
 

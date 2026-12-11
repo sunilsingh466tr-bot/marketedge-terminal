@@ -1,3 +1,22 @@
 <resources>
     <string name="app_name">MarketEdge</string>
+    <string name="ai_research_title">AI Research Copilot</string>
+    <string name="ai_research_subtitle">Grounded in MarketEdge Nifty 500 &amp; earnings telemetry</string>
+    <string name="ai_welcome_heading">Ask MarketEdge AI about Indian equities</string>
+    <string name="ai_welcome_description">Analyze Nifty 500 RS leaders, FII/DII institutional flows, quarterly earnings guidance, or risk metrics using live terminal data.</string>
+    <string name="ai_suggested_prompts">SUGGESTED RESEARCH QUERIES</string>
+    <string name="ai_input_placeholder">Ask about Nifty 500, FII/DII flows, or RS leaders…</string>
+    <string name="ai_input_placeholder_stock">Ask about %1$s trend, guidance, or risks…</string>
+    <string name="ai_send_prompt">Send prompt</string>
+    <string name="ai_stop_generation">Stop generation</string>
+    <string name="ai_clear_chat">Clear</string>
+    <string name="ai_clear_stock_context">Clear stock context</string>
+    <string name="ai_analyzing_market">Analyzing market telemetry…</string>
+    <string name="ai_retry">Retry</string>
+    <string name="ai_stock_brief_title">AI RESEARCH BRIEF</string>
+    <string name="ai_stock_brief_subtitle">On-demand synthesis of price trend, quant risk &amp; concall guidance</string>
+    <string name="ai_generate_brief">Generate Brief</string>
+    <string name="ai_regenerate_brief">Refresh Brief</string>
+    <string name="ai_ask_followup">Ask Follow-up</string>
+    <string name="ai_open_copilot">Open AI Research Copilot</string>
 </resources>

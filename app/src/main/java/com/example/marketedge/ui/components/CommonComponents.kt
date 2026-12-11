@@ -38,8 +38,10 @@ fun TerminalHeader(
     isDarkTheme: Boolean = false,
     isLiveStreaming: Boolean = false,
     streamTick: Int = 0,
+    isAiActive: Boolean = false,
     onToggleStream: () -> Unit = {},
     onToggleTheme: () -> Unit = {},
+    onAiClick: () -> Unit = {},
     onSearchClick: () -> Unit,
     onRefreshClick: () -> Unit,
     modifier: Modifier = Modifier
@@ -138,6 +140,28 @@ fun TerminalHeader(
             }
 
             Row(verticalAlignment = Alignment.CenterVertically) {
+                // Gemini AI Copilot Button
+                IconButton(
+                    onClick = onAiClick,
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(if (isAiActive) CyanRS.copy(alpha = 0.2f) else TerminalCard)
+                        .border(
+                            width = 1.dp,
+                            color = if (isAiActive) CyanRS else TerminalBorder,
+                            shape = RoundedCornerShape(8.dp)
+                        )
+                        .testTag("header_ai_copilot_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.AutoAwesome,
+                        contentDescription = "Open AI Research Copilot",
+                        tint = CyanRS,
+                        modifier = Modifier.size(19.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(6.dp))
                 // Theme Toggle Icon Button
                 IconButton(
                     onClick = onToggleTheme,
