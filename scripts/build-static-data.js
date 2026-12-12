@@ -94,7 +94,7 @@ async function main() {
   const maxStocks = process.env.MAX_STOCKS ? ` (MAX_STOCKS=${process.env.MAX_STOCKS})` : '';
   console.log(`Building rule-based NSE static market dataset${maxStocks} • Expected EOD session: ${expectedSession}...`);
 
-  const res = await syncStaticData({ force: true, allowStaleWrite: false });
+  const res = await syncStaticData({ force: true, allowStaleWrite: false, acceptNewerThanCached: true });
 
   if (!res.ok) {
     const cached = hasValidCachedMarketData();

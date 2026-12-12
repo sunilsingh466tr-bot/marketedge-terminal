@@ -35,6 +35,14 @@
     'sun': '<circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>',
     'table': '<path d="M12 3v18"/><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18"/><path d="M3 15h18"/>',
     'trash-2': '<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/>',
+    'arrow-down': '<path d="M12 5v14"/><path d="m19 12-7 7-7-7"/>',
+    'arrow-up': '<path d="m5 12 7-7 7 7"/><path d="M12 19V5"/>',
+    'keyboard': '<rect width="20" height="16" x="2" y="4" rx="2"/><path d="M6 8h.001"/><path d="M10 8h.001"/><path d="M14 8h.001"/><path d="M18 8h.001"/><path d="M8 12h.001"/><path d="M12 12h.001"/><path d="M16 12h.001"/><path d="M7 16h10"/>',
+    'layout': '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18"/><path d="M9 21V9"/>',
+    'shield-alert': '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10"/><path d="M12 8v4"/><path d="M12 16h.01"/>',
+    'sparkles': '<path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/>',
+    'trending-down': '<polyline points="22 17 13.5 8.5 8.5 13.5 2 7"/><polyline points="16 17 22 17 22 11"/>',
+    'trending-up': '<polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/>',
     'upload': '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/>',
     'x': '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>'
   };
@@ -331,15 +339,27 @@
     return p.mins >= 9 * 60 + 15 && p.mins <= 15 * 60 + 30;
   }
 
+  const NSE_HOLIDAYS_SET = new Set([
+    '2025-02-26', '2025-03-14', '2025-03-31', '2025-04-10', '2025-04-14',
+    '2025-04-18', '2025-05-01', '2025-08-15', '2025-08-27', '2025-10-02',
+    '2025-10-21', '2025-10-22', '2025-11-05', '2025-12-25',
+    '2026-01-26', '2026-03-03', '2026-03-26', '2026-03-31', '2026-04-03',
+    '2026-04-14', '2026-05-01', '2026-05-28', '2026-06-26', '2026-09-14',
+    '2026-10-02', '2026-10-20', '2026-11-10', '2026-11-24', '2026-12-25'
+  ]);
+
   function getExpectedLatestSessionIST(date = new Date()) {
     const p = getISTParts(date);
     const d = new Date(`${p.isoDate}T12:00:00Z`);
-    // If weekday and before 15:45 IST, latest completed EOD is previous trading day
-    if (p.weekday !== 'Sat' && p.weekday !== 'Sun' && p.mins < 15 * 60 + 45) {
+    const isHoliday = NSE_HOLIDAYS_SET.has(p.isoDate);
+    // If trading day and before 15:45 IST, latest completed EOD is previous trading day
+    if (p.weekday !== 'Sat' && p.weekday !== 'Sun' && !isHoliday && p.mins < 15 * 60 + 45) {
       d.setUTCDate(d.getUTCDate() - 1);
     }
-    while (d.getUTCDay() === 0 || d.getUTCDay() === 6) {
+    let guard = 0;
+    while (guard < 30 && (d.getUTCDay() === 0 || d.getUTCDay() === 6 || NSE_HOLIDAYS_SET.has(d.toISOString().slice(0, 10)))) {
       d.setUTCDate(d.getUTCDate() - 1);
+      guard++;
     }
     return d.toISOString().slice(0, 10);
   }
@@ -478,6 +498,7 @@
       renderBreadthDmaStats();
       renderSectorChips();
       renderRsLeaders();
+      renderMorningBriefing();
       renderScreener();
       renderPortfolioView();
       renderNotesView();
@@ -496,6 +517,7 @@
           state.earningsBySymbol.set(e.symbol, e);
         }
       }
+      renderMorningBriefing();
       renderResultsView();
       renderEarningsView();
     }
@@ -776,9 +798,250 @@
      ========================================================================== */
   function renderHomepagePulse() {
     renderMarketHeadline();
+    renderMorningBriefing();
     renderIndexCards();
     renderBreadthPanel();
     renderFiiDiiChart();
+  }
+
+  /* Bloomberg-Style Morning Briefing Desk (all 7 sections synced with Android app) */
+  function renderMorningBriefing() {
+    const panel = document.getElementById('morning-briefing-panel');
+    if (!panel || !state.pulse) return;
+
+    const meta = state.pulse.meta || {};
+    const indices = state.pulse.indices || [];
+    const nifty = indices.find((i) => i.key === 'NIFTY_50');
+    const breadth = state.pulse.breadth || {};
+    const fd = state.pulse.fiiDii || {};
+    const fiiSum = fd.summary || {};
+
+    // 1. Regime & Today's Market Outlook
+    const advPct = Number(breadth.advancesPct ?? 50);
+    const niftyChg = Number(nifty?.chgPct ?? 0);
+    let regimeLabel = 'Selective';
+    let regimeClass = 'selective';
+    if (advPct >= 56 && niftyChg >= 0) {
+      regimeLabel = 'Risk-On';
+      regimeClass = 'risk-on';
+    } else if (advPct < 44 || niftyChg <= -0.75) {
+      regimeLabel = 'Defensive';
+      regimeClass = 'defensive';
+    }
+
+    const outlookHeadline = nifty
+      ? `Nifty 50 ${niftyChg >= 0 ? 'advanced' : 'eased'} ${fmtSigned(niftyChg, 2, '%')} to ${fmtNum(nifty.price, 2)} with ${advPct.toFixed(0)}% NSE breadth`
+      : 'Daily NSE institutional & relative-strength briefing';
+
+    const above50Pct = state.stocks.length
+      ? ((state.stocks.filter((s) => s.above50Sma).length / state.stocks.length) * 100).toFixed(0)
+      : null;
+    const outlookSummary = [
+      breadth.total ? `${breadth.advances} advancing vs ${breadth.declines} declining stocks` : null,
+      above50Pct != null ? `${above50Pct}% of liquid stocks above 50-day SMA` : null,
+      nifty?.rsi14 != null ? `Nifty 50 RSI(14) at ${nifty.rsi14.toFixed(1)}` : null
+    ].filter(Boolean).join(' · ') + '.';
+
+    // 2 & 3. Top Sectors & Weak Sectors (computed from real universe RS & day move)
+    const sectorMap = new Map();
+    for (const s of state.stocks) {
+      const sec = s.sector || 'Unclassified';
+      if (sec === 'Unclassified') continue;
+      if (!sectorMap.has(sec)) sectorMap.set(sec, { rs: [], chg: [] });
+      sectorMap.get(sec).rs.push(s.rs || 0);
+      if (typeof s.chgPct === 'number') sectorMap.get(sec).chg.push(s.chgPct);
+    }
+    const sectorStats = Array.from(sectorMap.entries())
+      .map(([sector, vals]) => {
+        const rsSorted = [...vals.rs].sort((a, b) => a - b);
+        const medianRs = rsSorted[Math.floor(rsSorted.length / 2)] || 0;
+        const avgChg = vals.chg.length ? vals.chg.reduce((a, b) => a + b, 0) / vals.chg.length : 0;
+        return { sector, count: vals.rs.length, medianRs, avgChg };
+      })
+      .filter((x) => x.count >= 5);
+
+    const topSectors = [...sectorStats].sort((a, b) => (b.medianRs - a.medianRs) || (b.avgChg - a.avgChg)).slice(0, 3);
+    const weakSectors = [...sectorStats].sort((a, b) => (a.medianRs - b.medianRs) || (a.avgChg - b.avgChg)).slice(0, 3);
+
+    // 4. FII / DII Interpretation
+    const fiiNet = typeof fiiSum.fiiNet === 'number' ? fiiSum.fiiNet : null;
+    const diiNet = typeof fiiSum.diiNet === 'number' ? fiiSum.diiNet : null;
+    const combNet = typeof fiiSum.combinedNet === 'number' ? fiiSum.combinedNet : null;
+    let fiiNarrative = 'Institutional cash-market flow tally pending post-close NSE settlement.';
+    if (fiiNet != null && diiNet != null) {
+      if (fiiNet >= 0 && diiNet >= 0) {
+        fiiNarrative = 'Synchronized foreign and domestic institutional buying underpins broad liquidity.';
+      } else if (fiiNet < 0 && diiNet > Math.abs(fiiNet)) {
+        fiiNarrative = 'Domestic institutions fully absorbed FII selling, keeping net institutional flows positive.';
+      } else if (fiiNet < 0 && diiNet > 0) {
+        fiiNarrative = 'DII buying partially cushioned FII outflows; watch large-cap financials for foreign supply.';
+      } else if (fiiNet > 0 && diiNet < 0) {
+        fiiNarrative = 'FII inflows drove demand while domestic desks booked selective profits.';
+      } else {
+        fiiNarrative = 'Both FII and DII desks were net sellers, warranting tighter position sizing.';
+      }
+    }
+
+    // 5. Top Opportunities (RS leaders near 52W highs with strong momentum)
+    const topOpps = state.stocks
+      .filter((s) => s.above50Sma && s.above200Sma && (s.dist52Pct ?? 99) <= 15 && (s.rs ?? 0) >= 85)
+      .sort((a, b) => (b.rs - a.rs) || ((b.volRatio ?? 0) - (a.volRatio ?? 0)))
+      .slice(0, 3);
+
+    // 6. Key Risks (auto-synthesized from live data)
+    const risks = [];
+    if (fiiNet != null && fiiNet < -1000) {
+      risks.push(`Foreign institutional outflows of ${fmtSignedCr(fiiNet)} increase volatility in heavyweights.`);
+    }
+    if (advPct < 48) {
+      risks.push(`Narrow market breadth (${advPct.toFixed(0)}% advancing) raises breakout failure risk.`);
+    }
+    const overboughtCount = state.stocks.filter((s) => (s.rsi14 ?? 0) >= 75).length;
+    if (overboughtCount >= 15) {
+      risks.push(`${overboughtCount} liquid stocks show stretched RSI(14) ≥ 75; avoid chasing extended gaps.`);
+    }
+    if (weakSectors.length > 0) {
+      risks.push(`Persistent relative weakness in ${weakSectors[0].sector} (median RS ${weakSectors[0].medianRs}).`);
+    }
+    if (risks.length < 2) {
+      risks.push('Track intraday volume confirmation on breakouts and respect 21-EMA trailing stops.');
+    }
+
+    // 7. Earnings Highlights
+    const resItems = state.results?.items || [];
+    const beats = resItems.filter((r) => /beat/i.test(r.verdict || '')).slice(0, 2);
+    const misses = resItems.filter((r) => /miss/i.test(r.verdict || '')).slice(0, 1);
+    const upcoming = (state.earnings || []).slice(0, 2);
+
+    panel.innerHTML = `
+      <div class="briefing-masthead">
+        <span class="briefing-kicker">
+          ${iconSvg('sparkles', 'ic-sm')}
+          <span>Morning briefing · MarketEdge desk</span>
+        </span>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <span class="muted num" style="font-size:12px;">${esc(fmtDateShort(meta.sessionDate))}</span>
+          <span class="briefing-regime ${regimeClass}">${esc(regimeLabel)}</span>
+        </div>
+      </div>
+
+      <div class="briefing-outlook">
+        <div class="briefing-headline">${esc(outlookHeadline)}</div>
+        <div class="briefing-summary">${esc(outlookSummary)}</div>
+      </div>
+
+      <div class="briefing-grid-2">
+        <div class="briefing-subcard">
+          <div class="briefing-subhead">
+            <span style="display:inline-flex;align-items:center;gap:6px;color:var(--up);">${iconSvg('trending-up', 'ic-sm')} Top sectors</span>
+            <span class="muted" style="font-weight:400;">By median RS</span>
+          </div>
+          ${topSectors.length ? topSectors.map((sec) => `
+            <button type="button" class="briefing-item-row" data-sector-jump="${esc(sec.sector)}">
+              <span style="font-weight:500;">${esc(sec.sector)}</span>
+              <span class="num" style="display:flex;align-items:center;gap:8px;font-size:12px;">
+                <span class="${sec.avgChg >= 0 ? 'up' : 'down'}">${fmtSigned(sec.avgChg, 2, '%')}</span>
+                <span class="pill pill-accent">RS ${sec.medianRs}</span>
+              </span>
+            </button>
+          `).join('') : '<div class="muted" style="font-size:12px;">Loading sector leadership...</div>'}
+        </div>
+
+        <div class="briefing-subcard">
+          <div class="briefing-subhead">
+            <span style="display:inline-flex;align-items:center;gap:6px;color:var(--down);">${iconSvg('trending-down', 'ic-sm')} Weak sectors</span>
+            <span class="muted" style="font-weight:400;">Relative laggards</span>
+          </div>
+          ${weakSectors.length ? weakSectors.map((sec) => `
+            <button type="button" class="briefing-item-row" data-sector-jump="${esc(sec.sector)}">
+              <span style="font-weight:500;">${esc(sec.sector)}</span>
+              <span class="num" style="display:flex;align-items:center;gap:8px;font-size:12px;">
+                <span class="${sec.avgChg >= 0 ? 'up' : 'down'}">${fmtSigned(sec.avgChg, 2, '%')}</span>
+                <span class="pill">RS ${sec.medianRs}</span>
+              </span>
+            </button>
+          `).join('') : '<div class="muted" style="font-size:12px;">Loading lagging sectors...</div>'}
+        </div>
+      </div>
+
+      <div class="briefing-subcard">
+        <div class="briefing-subhead">
+          <span>FII / DII institutional interpretation</span>
+          <span class="muted" style="font-weight:400;">Cash market</span>
+        </div>
+        <div class="briefing-fii-chips num">
+          <div class="briefing-fii-chip">
+            <span class="muted" style="font-size:12px;">FII net</span>
+            <strong class="${(fiiNet ?? 0) >= 0 ? 'up' : 'down'}">${fiiNet != null ? fmtSignedCr(fiiNet) : '—'}</strong>
+          </div>
+          <div class="briefing-fii-chip">
+            <span class="muted" style="font-size:12px;">DII net</span>
+            <strong class="${(diiNet ?? 0) >= 0 ? 'up' : 'down'}">${diiNet != null ? fmtSignedCr(diiNet) : '—'}</strong>
+          </div>
+          <div class="briefing-fii-chip">
+            <span class="muted" style="font-size:12px;">Net cushion</span>
+            <strong class="${(combNet ?? 0) >= 0 ? 'up' : 'down'}">${combNet != null ? fmtSignedCr(combNet) : '—'}</strong>
+          </div>
+        </div>
+        <div class="muted" style="font-size:12px;">${esc(fiiNarrative)}</div>
+      </div>
+
+      <div class="briefing-grid-3">
+        <div class="briefing-subcard">
+          <div class="briefing-subhead">
+            <span style="color:var(--accent);">Top opportunities</span>
+            <span class="muted" style="font-weight:400;">RS leaders</span>
+          </div>
+          ${topOpps.length ? topOpps.map((s) => `
+            <button type="button" class="briefing-item-row" data-open-stock="${esc(s.symbol)}">
+              <div>
+                <div style="font-weight:600;font-size:13px;">${esc(s.symbol)}</div>
+                <div class="muted" style="font-size:12px;">${esc(s.sector || s.cap)}</div>
+              </div>
+              <div class="num" style="text-align:right;font-size:12px;">
+                <div style="font-weight:600;">${fmtPrice(s.price)}</div>
+                <div class="pill pill-accent" style="margin-top:2px;">RS ${s.rs}</div>
+              </div>
+            </button>
+          `).join('') : '<div class="muted" style="font-size:12px;">Scanning RS breakouts...</div>'}
+        </div>
+
+        <div class="briefing-subcard">
+          <div class="briefing-subhead">
+            <span style="display:inline-flex;align-items:center;gap:6px;color:var(--amber);">${iconSvg('shield-alert', 'ic-sm')} Key risks</span>
+          </div>
+          <ul class="briefing-risk-list">
+            ${risks.slice(0, 3).map((r) => `<li class="briefing-risk-item"><span>${esc(r)}</span></li>`).join('')}
+          </ul>
+        </div>
+
+        <div class="briefing-subcard">
+          <div class="briefing-subhead">
+            <span>Earnings highlights</span>
+            <button type="button" class="btn-ghost" data-jump-view="earnings" style="font-size:12px;color:var(--accent);">Calendar →</button>
+          </div>
+          ${[...beats, ...misses].map((r) => `
+            <button type="button" class="briefing-item-row" data-open-stock="${esc(r.symbol)}">
+              <div>
+                <div style="font-weight:600;font-size:13px;">${esc(r.symbol)}</div>
+                <div class="muted" style="font-size:12px;">${esc(r.quarter || 'Latest quarter')}</div>
+              </div>
+              <span class="pill ${/beat/i.test(r.verdict || '') ? 'up' : 'down'}" style="font-size:12px;">${esc(r.verdict || 'Reported')}</span>
+            </button>
+          `).join('')}
+          ${upcoming.map((u) => `
+            <button type="button" class="briefing-item-row" data-open-stock="${esc(u.symbol)}">
+              <div>
+                <div style="font-weight:600;font-size:13px;">${esc(u.symbol)}</div>
+                <div class="muted" style="font-size:12px;">Upcoming results</div>
+              </div>
+              <span class="muted num" style="font-size:12px;">${esc(fmtDateShort(u.date || u.expectedDate))}</span>
+            </button>
+          `).join('')}
+          ${(!beats.length && !misses.length && !upcoming.length) ? '<div class="muted" style="font-size:12px;">Loading earnings catalysts...</div>' : ''}
+        </div>
+      </div>
+    `;
   }
 
   function renderMarketHeadline() {
@@ -2731,6 +2994,30 @@
     // Theme toggle
     document.getElementById('btn-theme-toggle')?.addEventListener('click', toggleTheme);
 
+    // Desk Action Bar: Customize Widgets, Keyboard Shortcuts & Refresh
+    document.getElementById('btn-customize-widgets')?.addEventListener('click', openCustomizeModal);
+    document.getElementById('btn-empty-customize-widgets')?.addEventListener('click', openCustomizeModal);
+    document.getElementById('btn-empty-restore-widgets')?.addEventListener('click', resetWidgetsToDefault);
+    document.getElementById('btn-close-customize-modal')?.addEventListener('click', closeCustomizeModal);
+    document.getElementById('btn-done-customize-modal')?.addEventListener('click', closeCustomizeModal);
+    document.getElementById('btn-reset-widgets-modal')?.addEventListener('click', resetWidgetsToDefault);
+    document.getElementById('modal-customize-widgets')?.addEventListener('click', (e) => {
+      if (e.target.id === 'modal-customize-widgets') closeCustomizeModal();
+    });
+
+    document.getElementById('btn-open-shortcuts')?.addEventListener('click', openShortcutsModal);
+    document.getElementById('btn-desk-shortcuts')?.addEventListener('click', openShortcutsModal);
+    document.getElementById('btn-close-shortcuts-modal')?.addEventListener('click', closeShortcutsModal);
+    document.getElementById('btn-done-shortcuts-modal')?.addEventListener('click', closeShortcutsModal);
+    document.getElementById('modal-shortcuts')?.addEventListener('click', (e) => {
+      if (e.target.id === 'modal-shortcuts') closeShortcutsModal();
+    });
+
+    document.getElementById('btn-desk-refresh')?.addEventListener('click', () => {
+      loadAllData(true);
+      showToast('Refreshing market data...');
+    });
+
     // Mobile sidebar drawer
     document.getElementById('btn-mobile-sidebar')?.addEventListener('click', openMobileSidebar);
     document.getElementById('sidebar-backdrop')?.addEventListener('click', closeMobileSidebar);
@@ -2904,14 +3191,56 @@
       e.target.value = '';
     });
 
-    // Stock panel backdrop + escape + hashchange
+    // Stock panel backdrop + escape + hashchange + Bloomberg-style keyboard shortcuts
     document.getElementById('stock-panel-backdrop')?.addEventListener('click', () => closeStockPanel(true));
     window.addEventListener('hashchange', handleHashRoute);
     window.addEventListener('keydown', (e) => {
+      const tag = (e.target?.tagName || '').toLowerCase();
+      const isTyping = tag === 'input' || tag === 'textarea' || tag === 'select' || e.target?.isContentEditable;
+
       if (e.key === 'Escape') {
+        closeCustomizeModal();
+        closeShortcutsModal();
         closeStockPanel(true);
         closeFilterDrawer();
         closeMobileSidebar();
+        return;
+      }
+
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        focusGlobalSearch();
+        return;
+      }
+
+      if (isTyping || e.ctrlKey || e.metaKey || e.altKey) return;
+
+      if (e.key === '/') {
+        e.preventDefault();
+        focusGlobalSearch();
+      } else if (e.key === '?') {
+        e.preventDefault();
+        openShortcutsModal();
+      } else if (e.key === '1') {
+        switchView('pulse');
+      } else if (e.key === '2') {
+        switchView('screener');
+      } else if (e.key === '3') {
+        switchView('portfolio');
+      } else if (e.key === '4') {
+        switchView('results');
+      } else if (e.key === '5') {
+        switchView('earnings');
+      } else if (e.key === '6') {
+        switchView('notes');
+      } else if (e.key.toLowerCase() === 't') {
+        toggleTheme();
+        showToast('Switched display theme');
+      } else if (e.key.toLowerCase() === 'r') {
+        loadAllData(true);
+        showToast('Refreshing market snapshot...');
+      } else if (e.key.toLowerCase() === 'w') {
+        openCustomizeModal();
       }
     });
     window.addEventListener('resize', () => {
@@ -3092,6 +3421,12 @@
         return;
       }
 
+      const jumpViewBtn = e.target.closest('[data-jump-view]');
+      if (jumpViewBtn) {
+        switchView(jumpViewBtn.dataset.jumpView);
+        return;
+      }
+
       const openStock = e.target.closest('[data-open-stock]');
       if (openStock && !e.target.closest('a') && !e.target.closest('.tip-btn')) {
         openStockPanel(openStock.dataset.openStock, true);
@@ -3108,12 +3443,187 @@
   }
 
   /* ==========================================================================
+     12B. CUSTOMIZABLE DASHBOARD WIDGETS & KEYBOARD SHORTCUTS PALETTE
+     ========================================================================== */
+  const DEFAULT_WIDGETS = [
+    { id: 'morning_briefing', label: 'Morning briefing desk', desc: 'Bloomberg-style outlook, sectors, flows, risks & earnings', visible: true },
+    { id: 'key_indices', label: 'Key NSE indices', desc: 'Benchmark & sectoral index cards with 52W range and RSI', visible: true },
+    { id: 'breadth_flows', label: 'Breadth & FII/DII flows', desc: 'Advancers/decliners bar and diverging institutional flow chart', visible: true },
+    { id: 'sector_rs', label: 'Sectors by relative strength', desc: 'Clickable sector strength chips linked to screener', visible: true },
+    { id: 'rs_leaders', label: 'Relative strength leaders', desc: 'Top NSE RS leaders near 52-week highs', visible: true }
+  ];
+
+  function loadWidgetPrefs() {
+    try {
+      const saved = JSON.parse(localStorage.getItem('marketedge_widgets_v1') || 'null');
+      if (Array.isArray(saved) && saved.length) {
+        const byId = new Map(DEFAULT_WIDGETS.map((w) => [w.id, w]));
+        const merged = [];
+        for (const item of saved) {
+          const def = byId.get(item.id);
+          if (def) {
+            merged.push({ ...def, visible: item.visible !== false });
+            byId.delete(item.id);
+          }
+        }
+        for (const rem of byId.values()) merged.push({ ...rem });
+        return merged;
+      }
+    } catch (e) {}
+    return DEFAULT_WIDGETS.map((w) => ({ ...w }));
+  }
+
+  let widgetPrefs = loadWidgetPrefs();
+
+  function saveWidgetPrefs() {
+    try {
+      localStorage.setItem('marketedge_widgets_v1', JSON.stringify(widgetPrefs.map((w) => ({ id: w.id, visible: w.visible }))));
+    } catch (e) {}
+  }
+
+  function applyWidgetLayout() {
+    const container = document.getElementById('pulse-widgets-container');
+    const emptyEl = document.getElementById('pulse-widgets-empty');
+    const countEl = document.getElementById('desk-widget-count');
+    if (!container) return;
+
+    let visibleCount = 0;
+    for (const w of widgetPrefs) {
+      const node = container.querySelector(`[data-widget-id="${w.id}"]`);
+      if (!node) continue;
+      if (w.visible) {
+        node.style.display = '';
+        container.appendChild(node);
+        visibleCount++;
+      } else {
+        node.style.display = 'none';
+      }
+    }
+    if (emptyEl) emptyEl.style.display = visibleCount === 0 ? 'flex' : 'none';
+    if (countEl) countEl.textContent = `${visibleCount} of ${widgetPrefs.length} widgets active`;
+  }
+
+  function resetWidgetsToDefault() {
+    widgetPrefs = DEFAULT_WIDGETS.map((w) => ({ ...w }));
+    saveWidgetPrefs();
+    applyWidgetLayout();
+    renderCustomizeModalList();
+    showToast('Restored default dashboard widgets');
+  }
+
+  function renderCustomizeModalList() {
+    const list = document.getElementById('customize-widgets-list');
+    if (!list) return;
+    list.innerHTML = widgetPrefs.map((w, idx) => `
+      <div class="widget-config-row">
+        <label class="widget-config-info" style="cursor:pointer;">
+          <span style="display:flex;align-items:center;gap:8px;font-weight:500;">
+            <input type="checkbox" data-widget-toggle="${esc(w.id)}" ${w.visible ? 'checked' : ''}>
+            <span>${esc(w.label)}</span>
+          </span>
+          <span class="muted" style="font-size:12px;padding-left:22px;">${esc(w.desc)}</span>
+        </label>
+        <div class="widget-config-controls">
+          <button type="button" class="icon-btn" data-widget-move="up" data-widget-idx="${idx}" ${idx === 0 ? 'disabled style="opacity:0.35;"' : ''} aria-label="Move up" title="Move up">
+            ${iconSvg('arrow-up', 'ic-sm')}
+          </button>
+          <button type="button" class="icon-btn" data-widget-move="down" data-widget-idx="${idx}" ${idx === widgetPrefs.length - 1 ? 'disabled style="opacity:0.35;"' : ''} aria-label="Move down" title="Move down">
+            ${iconSvg('arrow-down', 'ic-sm')}
+          </button>
+        </div>
+      </div>
+    `).join('');
+
+    list.querySelectorAll('[data-widget-toggle]').forEach((cb) => {
+      cb.addEventListener('change', () => {
+        const item = widgetPrefs.find((w) => w.id === cb.dataset.widgetToggle);
+        if (item) {
+          item.visible = cb.checked;
+          saveWidgetPrefs();
+          applyWidgetLayout();
+        }
+      });
+    });
+
+    list.querySelectorAll('[data-widget-move]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const idx = Number(btn.dataset.widgetIdx);
+        const dir = btn.dataset.widgetMove;
+        const swap = dir === 'up' ? idx - 1 : idx + 1;
+        if (swap < 0 || swap >= widgetPrefs.length) return;
+        const tmp = widgetPrefs[idx];
+        widgetPrefs[idx] = widgetPrefs[swap];
+        widgetPrefs[swap] = tmp;
+        saveWidgetPrefs();
+        applyWidgetLayout();
+        renderCustomizeModalList();
+      });
+    });
+  }
+
+  function openCustomizeModal() {
+    renderCustomizeModalList();
+    document.getElementById('modal-customize-widgets')?.classList.add('open');
+  }
+
+  function closeCustomizeModal() {
+    document.getElementById('modal-customize-widgets')?.classList.remove('open');
+  }
+
+  function focusGlobalSearch() {
+    if (window.innerWidth <= 1024) openMobileSidebar();
+    const input = document.getElementById('sidebar-search-input');
+    if (input) {
+      input.focus();
+      input.select();
+    }
+  }
+
+  function openShortcutsModal() {
+    const list = document.getElementById('shortcuts-command-list');
+    if (list) {
+      const commands = [
+        { key: '/  or  Ctrl+K', label: 'Instant stock search', run: () => focusGlobalSearch() },
+        { key: '1', label: 'Market pulse & morning briefing', run: () => switchView('pulse') },
+        { key: '2', label: 'Relative strength screener', run: () => switchView('screener') },
+        { key: '3', label: 'Portfolio & live PnL tracker', run: () => switchView('portfolio') },
+        { key: '4', label: 'Quarterly financial results', run: () => switchView('results') },
+        { key: '5', label: 'Upcoming earnings calendar', run: () => switchView('earnings') },
+        { key: '6', label: 'Research notes & theses', run: () => switchView('notes') },
+        { key: 'T', label: 'Toggle dark / light mode', run: () => toggleTheme() },
+        { key: 'W', label: 'Customize homepage widgets', run: () => openCustomizeModal() },
+        { key: 'R', label: 'Refresh latest market snapshot', run: () => loadAllData(true) },
+        { key: 'Esc', label: 'Close stock panel, drawers, or modals', run: () => {} }
+      ];
+      list.innerHTML = commands.map((c, idx) => `
+        <button type="button" class="shortcut-row" data-shortcut-idx="${idx}">
+          <span>${esc(c.label)}</span>
+          <span class="kbd-key">${esc(c.key)}</span>
+        </button>
+      `).join('');
+      list.querySelectorAll('[data-shortcut-idx]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const cmd = commands[Number(btn.dataset.shortcutIdx)];
+          closeShortcutsModal();
+          cmd?.run();
+        });
+      });
+    }
+    document.getElementById('modal-shortcuts')?.classList.add('open');
+  }
+
+  function closeShortcutsModal() {
+    document.getElementById('modal-shortcuts')?.classList.remove('open');
+  }
+
+  /* ==========================================================================
      13. BOOTSTRAP
      ========================================================================== */
   function init() {
     if (state.debug) document.body.classList.add('debug-mode');
     hydrateIcons(document);
     syncThemeIcon();
+    applyWidgetLayout();
     initTooltips();
     bindAllEvents();
     renderPortfolioView();

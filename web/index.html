@@ -65,7 +65,10 @@
           <span>Notes</span>
         </button>
       </nav>
-      <button type="button" class="icon-btn" id="btn-theme-toggle" aria-label="Switch light or dark theme" title="Switch theme">
+      <button type="button" class="icon-btn" id="btn-open-shortcuts" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)">
+        <span class="ic ic-lg" data-icon="keyboard"></span>
+      </button>
+      <button type="button" class="icon-btn" id="btn-theme-toggle" aria-label="Switch light or dark theme" title="Switch theme (T)">
         <span class="ic ic-lg" id="theme-icon" data-icon="sun"></span>
       </button>
     </div>
@@ -117,7 +120,7 @@
           <span class="ic" data-icon="alert-triangle"></span>
           <span id="stale-banner-text">Market data may be delayed.</span>
         </div>
-        <button type="button" class="btn btn-sm debug-only" id="btn-stale-retry">
+        <button type="button" class="btn btn-sm" id="btn-stale-retry">
           <span class="ic ic-sm" data-icon="refresh-cw"></span>
           <span>Retry fetch</span>
         </button>
@@ -156,6 +159,31 @@
              VIEW 1: HOMEPAGE (MARKET PULSE)
              ============================================================== -->
         <section id="view-pulse" class="view-section active" aria-label="Market pulse">
+          <!-- Desk Action Bar (Synced with Android App) -->
+          <div class="desk-action-bar">
+            <div class="desk-action-left">
+              <span class="desk-badge-amber">
+                <span class="ic ic-sm" data-icon="sparkles"></span>
+                <span>Morning Desk</span>
+              </span>
+              <span id="desk-widget-count" class="num">5 of 5 widgets active</span>
+            </div>
+            <div class="desk-action-right">
+              <button type="button" class="btn btn-sm" id="btn-customize-widgets" title="Customize homepage widgets (W)">
+                <span class="ic ic-sm" data-icon="layout"></span>
+                <span>Customize</span>
+              </button>
+              <button type="button" class="btn btn-sm" id="btn-desk-shortcuts" title="Keyboard shortcuts (?)">
+                <span class="ic ic-sm" data-icon="keyboard"></span>
+                <span>Shortcuts</span>
+              </button>
+              <button type="button" class="btn btn-sm" id="btn-desk-refresh" title="Refresh snapshot (R)">
+                <span class="ic ic-sm" data-icon="refresh-cw"></span>
+                <span>Refresh</span>
+              </button>
+            </div>
+          </div>
+
           <!-- One-Line Market Headline -->
           <div class="headline-strip" id="market-headline">
             <div class="headline-text" id="market-headline-text">
@@ -167,101 +195,130 @@
             </button>
           </div>
 
-          <!-- Key NSE Benchmark & Sectoral Index Cards -->
-          <div class="section-block">
-            <div class="section-head">
-              <h1 class="section-title">
-                <span>Key indices</span>
-                <button type="button" class="tip-btn" data-tip="End-of-day NSE benchmark and sectoral indices. Prices update with live delayed quotes during market hours (9:15 to 15:30 IST)." aria-label="About key indices">
-                  <span class="ic ic-sm" data-icon="info"></span>
-                </button>
-              </h1>
-              <span class="section-sub">52-week range and 14-day RSI</span>
+          <!-- Customizable Homepage Widgets Container -->
+          <div id="pulse-widgets-container">
+            <!-- Widget 1: Bloomberg-Style Morning Briefing Desk -->
+            <div class="section-block" data-widget-id="morning_briefing">
+              <div class="briefing-card" id="morning-briefing-panel">
+                <div class="briefing-masthead">
+                  <span class="briefing-kicker">
+                    <span class="ic ic-sm" data-icon="sparkles"></span>
+                    <span>Morning briefing · MarketEdge desk</span>
+                  </span>
+                  <span class="skel skel-sm" style="width:96px;"></span>
+                </div>
+                <div class="skel skel-line" style="height:20px;width:72%;"></div>
+                <div class="skel skel-block" style="height:96px;"></div>
+              </div>
             </div>
-            <div class="index-grid" id="index-cards-grid">
-              <div class="skel skel-block"></div>
-              <div class="skel skel-block"></div>
-              <div class="skel skel-block"></div>
-              <div class="skel skel-block"></div>
-            </div>
-          </div>
 
-          <!-- Market Breadth + FII/DII Diverging Bar Chart -->
-          <div class="section-block pulse-split">
-            <!-- Breadth Card -->
-            <div class="card">
-              <div class="section-head" style="margin-bottom:8px;">
+            <!-- Widget 2: Key NSE Benchmark & Sectoral Index Cards -->
+            <div class="section-block" data-widget-id="key_indices">
+              <div class="section-head">
+                <h1 class="section-title">
+                  <span>Key indices</span>
+                  <button type="button" class="tip-btn" data-tip="End-of-day NSE benchmark and sectoral indices. Prices update with live delayed quotes during market hours (9:15 to 15:30 IST)." aria-label="About key indices">
+                    <span class="ic ic-sm" data-icon="info"></span>
+                  </button>
+                </h1>
+                <span class="section-sub">52-week range and 14-day RSI</span>
+              </div>
+              <div class="index-grid" id="index-cards-grid">
+                <div class="skel skel-block"></div>
+                <div class="skel skel-block"></div>
+                <div class="skel skel-block"></div>
+                <div class="skel skel-block"></div>
+              </div>
+            </div>
+
+            <!-- Widget 3: Market Breadth + FII/DII Diverging Bar Chart -->
+            <div class="section-block pulse-split" data-widget-id="breadth_flows">
+              <!-- Breadth Card -->
+              <div class="card">
+                <div class="section-head" style="margin-bottom:8px;">
+                  <h2 class="section-title">
+                    <span>Market breadth</span>
+                    <button type="button" class="tip-btn" data-tip="Ratio of advancing versus declining stocks across all liquid NSE stocks with market cap of at least ₹1,000 Cr." aria-label="About market breadth">
+                      <span class="ic ic-sm" data-icon="info"></span>
+                    </button>
+                  </h2>
+                  <span class="section-sub num" id="breadth-total-label"></span>
+                </div>
+                <div id="breadth-panel">
+                  <div class="skel skel-line" style="margin:16px 0;"></div>
+                  <div class="skel skel-block" style="height:64px;"></div>
+                </div>
+              </div>
+
+              <!-- FII / DII Diverging Bar Chart -->
+              <div class="card">
+                <div class="section-head" style="margin-bottom:8px;">
+                  <h2 class="section-title">
+                    <span>Institutional flows (FII and DII)</span>
+                    <button type="button" class="tip-btn" data-tip="Daily net buying or selling in the Indian cash equity market by Foreign Institutional Investors (FII) and Domestic Institutional Investors (DII), in ₹ crore." aria-label="About FII and DII flows">
+                      <span class="ic ic-sm" data-icon="info"></span>
+                    </button>
+                  </h2>
+                  <span class="section-sub" id="fii-date-note"></span>
+                </div>
+                <div id="fii-dii-panel">
+                  <div class="skel skel-block" style="height:140px;"></div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Widget 4: Clickable Sector Chips -->
+            <div class="section-block" data-widget-id="sector_rs">
+              <div class="section-head">
                 <h2 class="section-title">
-                  <span>Market breadth</span>
-                  <button type="button" class="tip-btn" data-tip="Ratio of advancing versus declining stocks across all liquid NSE stocks with market cap of at least ₹1,000 Cr." aria-label="About market breadth">
+                  <span>Sectors by relative strength</span>
+                  <button type="button" class="tip-btn" data-tip="Sectors ranked by median Relative Strength (RS) rank across qualifying stocks. Click any sector chip to filter the screener." aria-label="About sector chips">
                     <span class="ic ic-sm" data-icon="info"></span>
                   </button>
                 </h2>
-                <span class="section-sub num" id="breadth-total-label"></span>
+                <span class="section-sub">Click a sector to filter the screener</span>
               </div>
-              <div id="breadth-panel">
-                <div class="skel skel-line" style="margin:16px 0;"></div>
-                <div class="skel skel-block" style="height:64px;"></div>
+              <div class="sector-chips" id="sector-chips-container">
+                <span class="skel skel-sm" style="width:120px;height:30px;border-radius:999px;"></span>
+                <span class="skel skel-sm" style="width:140px;height:30px;border-radius:999px;"></span>
+                <span class="skel skel-sm" style="width:110px;height:30px;border-radius:999px;"></span>
+                <span class="skel skel-sm" style="width:130px;height:30px;border-radius:999px;"></span>
               </div>
             </div>
 
-            <!-- FII / DII Diverging Bar Chart -->
-            <div class="card">
-              <div class="section-head" style="margin-bottom:8px;">
+            <!-- Widget 5: Prominent RS Leaders Table -->
+            <div class="section-block" data-widget-id="rs_leaders">
+              <div class="section-head">
                 <h2 class="section-title">
-                  <span>Institutional flows (FII and DII)</span>
-                  <button type="button" class="tip-btn" data-tip="Daily net buying or selling in the Indian cash equity market by Foreign Institutional Investors (FII) and Domestic Institutional Investors (DII), in ₹ crore." aria-label="About FII and DII flows">
+                  <span>Relative strength leaders</span>
+                  <button type="button" class="tip-btn" data-tip="Top NSE stocks by 1–99 Relative Strength (RS) rank trading above their 50- and 200-day moving averages and within 15% of their 52-week high." aria-label="About RS leaders">
                     <span class="ic ic-sm" data-icon="info"></span>
                   </button>
                 </h2>
-                <span class="section-sub" id="fii-date-note"></span>
+                <button type="button" class="btn btn-sm" id="btn-all-leaders">
+                  <span>View all in screener</span>
+                  <span class="ic ic-sm" data-icon="chevron-right"></span>
+                </button>
               </div>
-              <div id="fii-dii-panel">
-                <div class="skel skel-block" style="height:140px;"></div>
+              <div class="table-wrap" id="rs-leaders-wrap">
+                <div style="padding:16px;display:flex;flex-direction:column;gap:12px;">
+                  <div class="skel skel-line"></div>
+                  <div class="skel skel-line"></div>
+                  <div class="skel skel-line"></div>
+                  <div class="skel skel-line"></div>
+                </div>
               </div>
             </div>
           </div>
 
-          <!-- Clickable Sector Chips -->
-          <div class="section-block">
-            <div class="section-head">
-              <h2 class="section-title">
-                <span>Sectors by relative strength</span>
-                <button type="button" class="tip-btn" data-tip="Sectors ranked by median Relative Strength (RS) rank across qualifying stocks. Click any sector chip to filter the screener." aria-label="About sector chips">
-                  <span class="ic ic-sm" data-icon="info"></span>
-                </button>
-              </h2>
-              <span class="section-sub">Click a sector to filter the screener</span>
-            </div>
-            <div class="sector-chips" id="sector-chips-container">
-              <span class="skel skel-sm" style="width:120px;height:30px;border-radius:999px;"></span>
-              <span class="skel skel-sm" style="width:140px;height:30px;border-radius:999px;"></span>
-              <span class="skel skel-sm" style="width:110px;height:30px;border-radius:999px;"></span>
-              <span class="skel skel-sm" style="width:130px;height:30px;border-radius:999px;"></span>
-            </div>
-          </div>
-
-          <!-- Prominent RS Leaders Table -->
-          <div class="section-block">
-            <div class="section-head">
-              <h2 class="section-title">
-                <span>Relative strength leaders</span>
-                <button type="button" class="tip-btn" data-tip="Top NSE stocks by 1–99 Relative Strength (RS) rank trading above their 50- and 200-day moving averages and within 15% of their 52-week high." aria-label="About RS leaders">
-                  <span class="ic ic-sm" data-icon="info"></span>
-                </button>
-              </h2>
-              <button type="button" class="btn btn-sm" id="btn-all-leaders">
-                <span>View all in screener</span>
-                <span class="ic ic-sm" data-icon="chevron-right"></span>
-              </button>
-            </div>
-            <div class="table-wrap" id="rs-leaders-wrap">
-              <div style="padding:16px;display:flex;flex-direction:column;gap:12px;">
-                <div class="skel skel-line"></div>
-                <div class="skel skel-line"></div>
-                <div class="skel skel-line"></div>
-                <div class="skel skel-line"></div>
-              </div>
+          <!-- Empty State when all widgets are hidden -->
+          <div id="pulse-widgets-empty" class="desk-empty-state" style="display:none;">
+            <span class="ic ic-lg" data-icon="layout" style="color:var(--amber);width:28px;height:28px;"></span>
+            <strong style="font-size:16px;">All dashboard widgets are hidden</strong>
+            <span class="muted" style="max-width:420px;">Your custom homepage desk currently has no active modules. Restore the default layout or pick specific widgets to display.</span>
+            <div style="display:flex;gap:8px;margin-top:4px;">
+              <button type="button" class="btn btn-sm btn-primary" id="btn-empty-restore-widgets">Restore default desk</button>
+              <button type="button" class="btn btn-sm" id="btn-empty-customize-widgets">Customize widgets</button>
             </div>
           </div>
         </section>
@@ -828,6 +885,46 @@
     </div>
     <div class="stock-panel-body" id="stock-panel-body"></div>
   </aside>
+
+  <!-- Customize Dashboard Widgets Modal -->
+  <div class="me-modal-backdrop" id="modal-customize-widgets" role="dialog" aria-modal="true" aria-label="Customize dashboard widgets">
+    <div class="me-modal">
+      <div class="me-modal-head">
+        <strong style="display:flex;align-items:center;gap:8px;">
+          <span class="ic" data-icon="layout" style="color:var(--amber);"></span>
+          <span>Customize homepage widgets</span>
+        </strong>
+        <button type="button" class="icon-btn" id="btn-close-customize-modal" aria-label="Close">
+          <span class="ic ic-lg" data-icon="x"></span>
+        </button>
+      </div>
+      <div class="me-modal-body" id="customize-widgets-list"></div>
+      <div class="me-modal-foot">
+        <button type="button" class="btn btn-sm" id="btn-reset-widgets-modal">Reset default order</button>
+        <button type="button" class="btn btn-sm btn-primary" id="btn-done-customize-modal">Done</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Keyboard Shortcuts Palette Modal -->
+  <div class="me-modal-backdrop" id="modal-shortcuts" role="dialog" aria-modal="true" aria-label="Keyboard shortcuts">
+    <div class="me-modal">
+      <div class="me-modal-head">
+        <strong style="display:flex;align-items:center;gap:8px;">
+          <span class="ic" data-icon="keyboard" style="color:var(--accent);"></span>
+          <span>Terminal keyboard shortcuts</span>
+        </strong>
+        <button type="button" class="icon-btn" id="btn-close-shortcuts-modal" aria-label="Close">
+          <span class="ic ic-lg" data-icon="x"></span>
+        </button>
+      </div>
+      <div class="me-modal-body" id="shortcuts-command-list"></div>
+      <div class="me-modal-foot">
+        <span class="muted" style="font-size:12px;">Click any shortcut to run it immediately</span>
+        <button type="button" class="btn btn-sm btn-primary" id="btn-done-shortcuts-modal">Close</button>
+      </div>
+    </div>
+  </div>
 
   <!-- Shared Floating Metric Tooltip & Toast -->
   <div class="tip-popover" id="tip-popover" role="tooltip"></div>

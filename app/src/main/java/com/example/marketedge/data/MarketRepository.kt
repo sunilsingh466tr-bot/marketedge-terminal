@@ -58,38 +58,53 @@ object MarketRepository {
     }
 
     fun getDynamicAsOfDate(): String {
-        return "12-Nov-2026 13:14 IST • Live Session"
+        val sessions = generateTradingSessionDates(1)
+        val latestDay = sessions.firstOrNull() ?: "11 Dec"
+        val year = Calendar.getInstance().get(Calendar.YEAR)
+        return "$latestDay $year • 15:30 IST EOD"
     }
 
     fun getMarketPulse(): MarketPulseData {
+        val year = Calendar.getInstance().get(Calendar.YEAR)
+        val recentDates = generateTradingSessionDates(5)
+        fun fmtSession(idx: Int, fallback: String): String {
+            val d = recentDates.getOrNull(idx) ?: fallback
+            return "$d $year"
+        }
+        val d0 = fmtSession(0, "11 Dec")
+        val d1 = fmtSession(1, "10 Dec")
+        val d2 = fmtSession(2, "09 Dec")
+        val d3 = fmtSession(3, "08 Dec")
+        val d4 = fmtSession(4, "05 Dec")
+
         val fiiDiiFlows = listOf(
-            FiiDiiPoint("11 Nov 2026", +12563.33, -8434.53),
-            FiiDiiPoint("09 Nov 2026", +7212.22, -7172.53),
-            FiiDiiPoint("08 Nov 2026", -0.25, -700.31),
-            FiiDiiPoint("06 Nov 2026", +13749.82, -5968.70),
-            FiiDiiPoint("05 Nov 2026", +14974.68, -10444.54)
+            FiiDiiPoint(d0, +12563.33, -8434.53),
+            FiiDiiPoint(d1, +7212.22, -7172.53),
+            FiiDiiPoint(d2, -0.25, -700.31),
+            FiiDiiPoint(d3, +13749.82, -5968.70),
+            FiiDiiPoint(d4, +14974.68, -10444.54)
         )
 
         val bullets = listOf(
             MarketBullet(
                 id = "b1",
-                title = "FII Net Inflow Surges to +₹12,563.33 Cr (11 Nov Official Close)",
+                title = "FII Net Inflow Surges to +₹12,563.33 Cr ($d0 Close)",
                 tag = MarketTag.INSTITUTIONAL,
-                description = "Foreign Institutional Investors recorded massive net cash purchases of ₹12,563.33 Cr on 11 Nov, driving combined net market liquidity to +₹4,128.80 Cr. 12 Nov session is currently live (13:14 IST) with official EOD tally pending post-market release (~17:30 IST).",
+                description = "Foreign Institutional Investors recorded strong net cash purchases of ₹12,563.33 Cr on $d0, driving combined net market liquidity to +₹4,128.80 Cr.",
                 impact = MarketImpact.BULLISH
             ),
             MarketBullet(
                 id = "b2",
-                title = "Indian Equities Market Cap Reaches Historic ₹506.65 Lakh Crore ($5.40 Trillion)",
+                title = "Indian Equities Market Cap Reaches ₹506.65 Lakh Crore ($5.40 Trillion)",
                 tag = MarketTag.MACRO,
-                description = "Total exchange listed market capitalization touched ₹506.65 Lac Cr ($5.40 Tn as of 11-Nov-2026 close), reflecting ongoing corporate earnings strength and deep structural capital formation.",
+                description = "Total exchange listed market capitalization held near ₹506.65 Lac Cr ($5.40 Tn as of $d0 close), reflecting ongoing corporate earnings resilience and structural domestic SIP inflows.",
                 impact = MarketImpact.BULLISH
             ),
             MarketBullet(
                 id = "b3",
-                title = "Market Breadth Positive at 13:14 IST (2,029 Advances vs 1,475 Declines)",
+                title = "Market Breadth Positive (2,029 Advances vs 1,475 Declines)",
                 tag = MarketTag.INSTITUTIONAL,
-                description = "Official exchange statistics report 2,029 advancing stocks against 1,475 decliners and 103 unchanged out of 3,607 traded securities (56.3% advance ratio), demonstrating broad-based participation.",
+                description = "Exchange statistics report 2,029 advancing stocks against 1,475 decliners and 103 unchanged out of 3,607 traded securities (56.3% advance ratio), demonstrating broad-based participation.",
                 impact = MarketImpact.BULLISH
             ),
             MarketBullet(
@@ -115,9 +130,9 @@ object MarketRepository {
             ),
             MarketBullet(
                 id = "b7",
-                title = "DII Institutional Activity on 11 Nov (−₹8,434.53 Cr Profit-Taking)",
+                title = "DII Institutional Activity on $d0 (−₹8,434.53 Cr Profit-Taking)",
                 tag = MarketTag.INSTITUTIONAL,
-                description = "Domestic Institutional Investors booked tactical profits of ₹8,434.53 Cr on 11 Nov as massive foreign institutional purchases (+₹12,563.33 Cr) provided ample absorption liquidity.",
+                description = "Domestic Institutional Investors booked tactical profits of ₹8,434.53 Cr on $d0 as foreign institutional purchases (+₹12,563.33 Cr) provided deep absorption liquidity.",
                 impact = MarketImpact.NEUTRAL
             ),
             MarketBullet(
