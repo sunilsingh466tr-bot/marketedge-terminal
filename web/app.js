@@ -777,7 +777,7 @@
             <div class="watch-sym">
               <span>${esc(s.symbol)}</span>
               <span class="pill num" style="padding:0 6px;font-size:12px;">RS ${s.rs ?? '—'}</span>
-              ${isHeld ? `<span class="pill pill-accent" style="padding:0 6px;font-size:12px;">Held</span>` : ''}
+              ${isHeld ? `<span class="pill" style="padding:0 6px;font-size:12px;">Held</span>` : ''}
             </div>
             <div class="watch-name">${esc(s.name)}</div>
           </div>
@@ -933,7 +933,7 @@
       <div class="briefing-grid-2">
         <div class="briefing-subcard">
           <div class="briefing-subhead">
-            <span style="display:inline-flex;align-items:center;gap:6px;color:var(--up);">${iconSvg('trending-up', 'ic-sm')} Top sectors</span>
+            <span style="display:inline-flex;align-items:center;gap:6px;">${iconSvg('trending-up', 'ic-sm')} Top sectors</span>
             <span class="muted" style="font-weight:400;">By median RS</span>
           </div>
           ${topSectors.length ? topSectors.map((sec) => `
@@ -941,7 +941,7 @@
               <span style="font-weight:500;">${esc(sec.sector)}</span>
               <span class="num" style="display:flex;align-items:center;gap:8px;font-size:12px;">
                 <span class="${sec.avgChg >= 0 ? 'up' : 'down'}">${fmtSigned(sec.avgChg, 2, '%')}</span>
-                <span class="pill pill-accent">RS ${sec.medianRs}</span>
+                <span class="pill">RS ${sec.medianRs}</span>
               </span>
             </button>
           `).join('') : '<div class="muted" style="font-size:12px;">Loading sector leadership...</div>'}
@@ -949,7 +949,7 @@
 
         <div class="briefing-subcard">
           <div class="briefing-subhead">
-            <span style="display:inline-flex;align-items:center;gap:6px;color:var(--down);">${iconSvg('trending-down', 'ic-sm')} Weak sectors</span>
+            <span style="display:inline-flex;align-items:center;gap:6px;">${iconSvg('trending-down', 'ic-sm')} Weak sectors</span>
             <span class="muted" style="font-weight:400;">Relative laggards</span>
           </div>
           ${weakSectors.length ? weakSectors.map((sec) => `
@@ -972,15 +972,15 @@
         <div class="briefing-fii-chips num">
           <div class="briefing-fii-chip">
             <span class="muted" style="font-size:12px;">FII net</span>
-            <strong class="${(fiiNet ?? 0) >= 0 ? 'up' : 'down'}">${fiiNet != null ? fmtSignedCr(fiiNet) : '—'}</strong>
+            <strong class="${fiiNet == null ? 'muted' : fiiNet >= 0 ? 'up' : 'down'}">${fiiNet != null ? fmtSignedCr(fiiNet) : '—'}</strong>
           </div>
           <div class="briefing-fii-chip">
             <span class="muted" style="font-size:12px;">DII net</span>
-            <strong class="${(diiNet ?? 0) >= 0 ? 'up' : 'down'}">${diiNet != null ? fmtSignedCr(diiNet) : '—'}</strong>
+            <strong class="${diiNet == null ? 'muted' : diiNet >= 0 ? 'up' : 'down'}">${diiNet != null ? fmtSignedCr(diiNet) : '—'}</strong>
           </div>
           <div class="briefing-fii-chip">
             <span class="muted" style="font-size:12px;">Net cushion</span>
-            <strong class="${(combNet ?? 0) >= 0 ? 'up' : 'down'}">${combNet != null ? fmtSignedCr(combNet) : '—'}</strong>
+            <strong class="${combNet == null ? 'muted' : combNet >= 0 ? 'up' : 'down'}">${combNet != null ? fmtSignedCr(combNet) : '—'}</strong>
           </div>
         </div>
         <div class="muted" style="font-size:12px;">${esc(fiiNarrative)}</div>
@@ -989,18 +989,18 @@
       <div class="briefing-grid-3">
         <div class="briefing-subcard">
           <div class="briefing-subhead">
-            <span style="color:var(--accent);">Top opportunities</span>
+            <span>Top opportunities</span>
             <span class="muted" style="font-weight:400;">RS leaders</span>
           </div>
           ${topOpps.length ? topOpps.map((s) => `
             <button type="button" class="briefing-item-row" data-open-stock="${esc(s.symbol)}">
               <div>
-                <div style="font-weight:600;font-size:13px;">${esc(s.symbol)}</div>
+                <div style="font-weight:600;font-size:14px;">${esc(s.symbol)}</div>
                 <div class="muted" style="font-size:12px;">${esc(s.sector || s.cap)}</div>
               </div>
               <div class="num" style="text-align:right;font-size:12px;">
                 <div style="font-weight:600;">${fmtPrice(s.price)}</div>
-                <div class="pill pill-accent" style="margin-top:2px;">RS ${s.rs}</div>
+                <div class="pill" style="margin-top:2px;">RS ${s.rs}</div>
               </div>
             </button>
           `).join('') : '<div class="muted" style="font-size:12px;">Scanning RS breakouts...</div>'}
@@ -1008,7 +1008,7 @@
 
         <div class="briefing-subcard">
           <div class="briefing-subhead">
-            <span style="display:inline-flex;align-items:center;gap:6px;color:var(--amber);">${iconSvg('shield-alert', 'ic-sm')} Key risks</span>
+            <span style="display:inline-flex;align-items:center;gap:6px;">${iconSvg('shield-alert', 'ic-sm')} Key risks</span>
           </div>
           <ul class="briefing-risk-list">
             ${risks.slice(0, 3).map((r) => `<li class="briefing-risk-item"><span>${esc(r)}</span></li>`).join('')}
@@ -1023,16 +1023,16 @@
           ${[...beats, ...misses].map((r) => `
             <button type="button" class="briefing-item-row" data-open-stock="${esc(r.symbol)}">
               <div>
-                <div style="font-weight:600;font-size:13px;">${esc(r.symbol)}</div>
+                <div style="font-weight:600;font-size:14px;">${esc(r.symbol)}</div>
                 <div class="muted" style="font-size:12px;">${esc(r.quarter || 'Latest quarter')}</div>
               </div>
-              <span class="pill ${/beat/i.test(r.verdict || '') ? 'up' : 'down'}" style="font-size:12px;">${esc(r.verdict || 'Reported')}</span>
+              <span class="pill" style="font-size:12px;">${esc(r.verdict || 'Reported')}</span>
             </button>
           `).join('')}
           ${upcoming.map((u) => `
             <button type="button" class="briefing-item-row" data-open-stock="${esc(u.symbol)}">
               <div>
-                <div style="font-weight:600;font-size:13px;">${esc(u.symbol)}</div>
+                <div style="font-weight:600;font-size:14px;">${esc(u.symbol)}</div>
                 <div class="muted" style="font-size:12px;">Upcoming results</div>
               </div>
               <span class="muted num" style="font-size:12px;">${esc(fmtDateShort(u.date || u.expectedDate))}</span>
@@ -1112,8 +1112,8 @@
         <div class="breadth-dec" style="width:${b.declinesPct}%"></div>
       </div>
       <div class="breadth-stats num">
-        <span class="up"><strong>${b.advances}</strong> advancing (${b.advancesPct.toFixed(1)}%)</span>
-        <span class="down"><strong>${b.declines}</strong> declining (${b.declinesPct.toFixed(1)}%)</span>
+        <span class="up">▲ <strong>${b.advances}</strong> advancing (${b.advancesPct.toFixed(1)}%)</span>
+        <span class="down">▼ <strong>${b.declines}</strong> declining (${b.declinesPct.toFixed(1)}%)</span>
       </div>
       <div class="dma-grid" id="breadth-dma-grid">
         <div class="dma-stat"><div class="dma-label">Above 50-day SMA</div><div class="dma-val num"><span class="skel skel-sm"></span></div></div>
@@ -1183,6 +1183,8 @@
         ${rows.map((r) => {
           const fiiW = Math.min(50, (Math.abs(r.fii || 0) / maxAbs) * 50);
           const diiW = Math.min(50, (Math.abs(r.dii || 0) / maxAbs) * 50);
+          const fiiOp = (0.30 + 0.70 * Math.min(1, Math.abs(r.fii || 0) / maxAbs)).toFixed(2);
+          const diiOp = (0.30 + 0.70 * Math.min(1, Math.abs(r.dii || 0) / maxAbs)).toFixed(2);
           const tip = `${r.label || fmtDateShort(r.date)} · FII: ${fmtSignedCr(r.fii)} · DII: ${fmtSignedCr(r.dii)} · Net: ${fmtSignedCr(r.net)}`;
           return `
             <div class="div-row num" data-tip="${esc(tip)}">
@@ -1190,11 +1192,11 @@
               <div class="div-bars">
                 <div class="div-track">
                   <span class="div-center"></span>
-                  <span class="div-fill ${(r.fii || 0) >= 0 ? 'pos' : 'neg'}" style="width:${fiiW.toFixed(1)}%;"></span>
+                  <span class="div-fill ${(r.fii || 0) >= 0 ? 'pos' : 'neg'}" style="width:${fiiW.toFixed(1)}%;opacity:${fiiOp};"></span>
                 </div>
                 <div class="div-track">
                   <span class="div-center"></span>
-                  <span class="div-fill ${(r.dii || 0) >= 0 ? 'pos' : 'neg'}" style="width:${diiW.toFixed(1)}%;opacity:0.65;"></span>
+                  <span class="div-fill ${(r.dii || 0) >= 0 ? 'pos' : 'neg'}" style="width:${diiW.toFixed(1)}%;opacity:${diiOp};"></span>
                 </div>
               </div>
               <span style="text-align:right;font-weight:500;" class="${(r.net || 0) >= 0 ? 'up' : 'down'}">${fmtSignedCr(r.net)}</span>
@@ -1283,7 +1285,7 @@
                 </td>
                 <td class="num-col num">${s.rsi14 != null ? s.rsi14.toFixed(1) : '—'}</td>
                 <td class="num-col num">${s.dist52Pct != null ? '-' + s.dist52Pct.toFixed(1) + '%' : '—'}</td>
-                <td class="num-col num ${(s.alpha3M ?? 0) >= 0 ? 'up' : 'down'}">${fmtSigned(s.alpha3M, 1, '%')}</td>
+                <td class="num-col num ${s.alpha3M == null ? 'muted' : s.alpha3M >= 0 ? 'up' : 'down'}">${fmtSigned(s.alpha3M, 1, '%')}</td>
               </tr>
             `;
           }).join('')}
@@ -1475,8 +1477,8 @@
 
     const btnTbl = document.getElementById('btn-view-table');
     const btnCrd = document.getElementById('btn-view-cards');
-    if (btnTbl) btnTbl.style.background = !isCards ? 'var(--accent-soft)' : 'transparent';
-    if (btnCrd) btnCrd.style.background = isCards ? 'var(--accent-soft)' : 'transparent';
+    if (btnTbl) btnTbl.classList.toggle('btn-primary', !isCards);
+    if (btnCrd) btnCrd.classList.toggle('btn-primary', isCards);
 
     // Sort header active state
     document.querySelectorAll('#screener-table th.sortable').forEach((th) => {
@@ -1513,7 +1515,7 @@
               <div style="min-width:0;">
                 <div class="stock-link">
                   <span>${esc(s.symbol)}</span>
-                  ${hasFlag ? `<span data-tip="${esc(s.dataFlags.join(' '))}">${iconSvg('alert-triangle', 'ic-sm')}</span>` : ''}
+                  ${hasFlag ? `<span class="warn" data-tip="${esc(s.dataFlags.join(' '))}">${iconSvg('alert-triangle', 'ic-sm')}</span>` : ''}
                 </div>
                 <div class="muted" style="font-size:12px;max-width:240px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(s.name)} · ${esc(s.cap)}</div>
               </div>
@@ -1529,7 +1531,7 @@
           </td>
           <td class="num-col num">${s.rsi14 != null ? s.rsi14.toFixed(1) : '—'}</td>
           <td class="num-col num">${s.dist52Pct != null ? '-' + s.dist52Pct.toFixed(1) + '%' : '—'}</td>
-          <td class="num-col num ${(s.alpha3M ?? 0) >= 0 ? 'up' : 'down'}">${fmtSigned(s.alpha3M, 1, '%')}</td>
+          <td class="num-col num ${s.alpha3M == null ? 'muted' : s.alpha3M >= 0 ? 'up' : 'down'}">${fmtSigned(s.alpha3M, 1, '%')}</td>
           <td class="num-col num">${s.volRatio != null ? s.volRatio.toFixed(2) + 'x' : '—'}</td>
           <td class="num-col num extra-col">${s.sd1Y != null ? s.sd1Y.toFixed(1) + '%' : '—'}</td>
           <td class="num-col num extra-col">${s.beta1Y != null ? s.beta1Y.toFixed(2) : '—'}</td>
@@ -1655,24 +1657,24 @@
               </button>
               <div class="muted" style="font-size:12px;">${esc(r.name)} · Quarter ended ${esc(fmtDateShort(r.periodEnd))}</div>
             </div>
-            <span class="pill ${r.verdict === 'BEAT' || r.verdict === 'STRONG_GROWTH' ? 'pill-accent' : ''}">${esc(verdictText)}</span>
+            <span class="pill">${esc(verdictText)}</span>
           </div>
 
           <div class="result-kpi-row num">
             <div>
               <div class="muted" style="font-size:12px;">Revenue</div>
               <div style="font-weight:600;">${esc(r.revDisplay || fmtCr(r.revCr))}</div>
-              <div style="font-size:12px;" class="${(r.revYoyPct ?? 0) >= 0 ? 'up' : 'down'}">${fmtSigned(r.revYoyPct, 1, '%')} YoY</div>
+              <div style="font-size:12px;" class="${r.revYoyPct == null ? 'muted' : r.revYoyPct >= 0 ? 'up' : 'down'}">${fmtSigned(r.revYoyPct, 1, '%')} YoY</div>
             </div>
             <div>
               <div class="muted" style="font-size:12px;">Net profit</div>
               <div style="font-weight:600;">${esc(r.patDisplay || fmtCr(r.patCr))}</div>
-              <div style="font-size:12px;" class="${(r.patYoyPct ?? 0) >= 0 ? 'up' : 'down'}">${fmtSigned(r.patYoyPct, 1, '%')} YoY</div>
+              <div style="font-size:12px;" class="${r.patYoyPct == null ? 'muted' : r.patYoyPct >= 0 ? 'up' : 'down'}">${fmtSigned(r.patYoyPct, 1, '%')} YoY</div>
             </div>
             <div>
               <div class="muted" style="font-size:12px;">EPS</div>
               <div style="font-weight:600;">${r.epsActual != null ? '₹' + fmtNum(r.epsActual, 2) : '—'}</div>
-              <div style="font-size:12px;" class="${(r.epsSurprisePct ?? 0) >= 0 ? 'up' : 'down'}">
+              <div style="font-size:12px;" class="${r.epsSurprisePct == null ? 'muted' : r.epsSurprisePct >= 0 ? 'up' : 'down'}">
                 ${r.epsSurprisePct != null ? fmtSigned(r.epsSurprisePct, 1, '% vs est') : (r.opMarginPct != null ? 'OpM ' + r.opMarginPct.toFixed(1) + '%' : '—')}
               </div>
             </div>
@@ -1738,7 +1740,7 @@
                 <div class="muted" style="font-size:12px;">${esc(e.company || '')}</div>
               </td>
               <td class="muted" style="font-size:12px;">${esc(e.sector || '—')}</td>
-              <td><span class="pill">${esc(e.status || 'Scheduled')}</span></td>
+              <td><span class="pill ${/estimated|unverified|verify/i.test(e.status || '') ? 'pill-warn' : ''}">${esc(e.status || 'Scheduled')}</span></td>
               <td class="muted" style="font-size:12px;">${esc(e.details || e.purpose || 'Quarterly financial results')}</td>
             </tr>
           `).join('')}
@@ -1763,7 +1765,7 @@
           <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
               <button type="button" class="stock-link" data-open-stock="${esc(n.symbol)}">${esc(n.symbol)}</button>
-              <span class="pill pill-accent">${esc(n.tag || 'Watchlist')}</span>
+              <span class="pill">${esc(n.tag || 'Watchlist')}</span>
               ${q ? `<span class="num muted" style="font-size:12px;">${fmtPrice(q.price)} <span class="${q.chgPct >= 0 ? 'up' : 'down'}">${fmtSigned(q.chgPct, 2, '%')}</span></span>` : ''}
             </div>
             <button type="button" class="icon-btn" data-delete-note="${idx}" aria-label="Delete note for ${esc(n.symbol)}" title="Delete note">
@@ -2136,13 +2138,13 @@
         const secList = Array.from(secMap.entries())
           .map(([sector, val]) => ({ sector, pct: (val / totals.totalCurrent) * 100 }))
           .sort((a, b) => b.pct - a.pct);
-        const palette = ['#6366F1', '#818CF8', '#38BDF8', '#64748B', '#94A3B8', '#475569'];
+        const opacities = [1, 0.78, 0.58, 0.42, 0.28, 0.18];
 
         document.getElementById('portfolio-alloc-bar').innerHTML = secList.map((s, i) =>
-          `<div style="width:${s.pct.toFixed(1)}%;background:${palette[i % palette.length]};" data-tip="${esc(s.sector)}: ${s.pct.toFixed(1)}%"></div>`
+          `<div style="width:${s.pct.toFixed(1)}%;background:var(--accent);opacity:${opacities[i % opacities.length]};" data-tip="${esc(s.sector)}: ${s.pct.toFixed(1)}%"></div>`
         ).join('');
         document.getElementById('portfolio-alloc-legend').innerHTML = secList.slice(0, 6).map((s, i) =>
-          `<span><span class="alloc-dot" style="background:${palette[i % palette.length]};"></span>${esc(s.sector)} <strong>${s.pct.toFixed(1)}%</strong></span>`
+          `<span><span class="alloc-dot" style="background:var(--accent);opacity:${opacities[i % opacities.length]};"></span>${esc(s.sector)} <strong>${s.pct.toFixed(1)}%</strong></span>`
         ).join('');
         allocCard.style.display = 'block';
       } else {
@@ -2173,7 +2175,7 @@
             <div class="stock-link">
               <span>${esc(r.symbol)}</span>
               ${r.rs != null ? `<span class="pill num" style="padding:0 6px;font-size:12px;">RS ${r.rs}</span>` : ''}
-              ${hasFlag ? `<span data-tip="${esc(r.dataFlags.join(' '))}">${iconSvg('alert-triangle', 'ic-sm')}</span>` : ''}
+              ${hasFlag ? `<span class="warn" data-tip="${esc(r.dataFlags.join(' '))}">${iconSvg('alert-triangle', 'ic-sm')}</span>` : ''}
             </div>
             <div class="muted" style="font-size:12px;max-width:210px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(r.name)}</div>
           </td>
@@ -2368,13 +2370,13 @@
     head.innerHTML = `
       <div style="min-width:0;flex:1;">
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-          <h2 style="font-size:20px;font-weight:600;">${esc(compact.symbol)}</h2>
+          <h2 style="font-size:24px;font-weight:600;line-height:1.25;">${esc(compact.symbol)}</h2>
           ${compact.cap ? `<span class="pill">${esc(compact.cap)}</span>` : ''}
           ${compact.sector ? `<span class="pill">${esc(compact.sector)}</span>` : ''}
         </div>
         <div class="muted" style="font-size:12px;margin-top:2px;">${esc(compact.name || '')}</div>
         <div style="display:flex;align-items:baseline;gap:12px;margin-top:8px;" data-flash-key="${esc(compact.yahooSymbol || compact.symbol)}">
-          <span style="font-size:20px;font-weight:600;" class="num" data-panel-price>${fmtPrice(q.price)}</span>
+          <span style="font-size:28px;font-weight:600;line-height:1.15;" class="num" data-panel-price>${fmtPrice(q.price)}</span>
           <span class="num ${cls}" style="font-weight:600;" data-panel-chg>${fmtSigned(q.chgPct, 2, '%')}</span>
         </div>
       </div>
@@ -2442,16 +2444,21 @@
     const q3M = detail.quant?.relevant?.['3M'] || {};
     const benchName = toSentenceCaseName(detail.benchmarkName || compact.benchmarkName || 'Nifty 50');
 
+    const alphaVal = q3M.alpha ?? compact.alpha3M;
+    const retHtml = detail.ret3M != null || detail.ret12M != null
+      ? `<span class="${detail.ret3M == null ? 'muted' : detail.ret3M >= 0 ? 'up' : 'down'}">${fmtSigned(detail.ret3M, 1, '%')}</span> / <span class="${detail.ret12M == null ? 'muted' : detail.ret12M >= 0 ? 'up' : 'down'}">${fmtSigned(detail.ret12M, 1, '%')}</span>`
+      : '—';
+
     const metrics = [
       { label: 'RS rank', val: rs != null ? `${rs} / 99` : '—', tip: 'Percentile rank across ~1,300 liquid NSE stocks using weighted 3/6/9/12M adjusted returns.' },
       { label: 'RSI 14', val: rsi != null ? rsi.toFixed(1) : '—', tip: '14-day Relative Strength Index (0–100) measuring recent momentum.' },
       { label: 'Market cap', val: fmtCr(detail.marketCapCr ?? compact.marketCapCr), tip: 'Total market capitalization in ₹ crore.' },
       { label: '52W high / low', val: detail.high52 && detail.low52 ? `₹${fmtNum(detail.high52, 0)} / ₹${fmtNum(detail.low52, 0)}` : '—', tip: 'Highest and lowest traded prices over the past 52 weeks.' },
-      { label: '3M alpha', val: fmtSigned(q3M.alpha ?? compact.alpha3M, 1, '%'), cls: (q3M.alpha ?? compact.alpha3M ?? 0) >= 0 ? 'up' : 'down', tip: `3-month return relative to ${benchName}.` },
+      { label: '3M alpha', val: fmtSigned(alphaVal, 1, '%'), cls: alphaVal == null ? 'muted' : alphaVal >= 0 ? 'up' : 'down', tip: `3-month return relative to ${benchName}.` },
       { label: 'Volume ratio', val: (detail.volRatio ?? compact.volRatio) != null ? `${Number(detail.volRatio ?? compact.volRatio).toFixed(2)}x` : '—', tip: 'Latest session volume divided by 20-day average volume.' },
       { label: '1Y volatility', val: (qRel.sdStock ?? compact.sd1Y) != null ? `${Number(qRel.sdStock ?? compact.sd1Y).toFixed(1)}%` : '—', tip: 'Annualized standard deviation of adjusted daily returns over 252 sessions.' },
       { label: `1Y beta vs ${benchName}`, val: (qRel.beta ?? compact.beta1Y) != null ? Number(qRel.beta ?? compact.beta1Y).toFixed(2) : '—', tip: `Sensitivity of stock returns relative to ${benchName}.` },
-      { label: '3M / 12M return', val: detail.ret3M != null || detail.ret12M != null ? `${fmtSigned(detail.ret3M, 1, '%')} / ${fmtSigned(detail.ret12M, 1, '%')}` : '—', tip: 'Adjusted total price returns over 3 months and 12 months.' },
+      { label: '3M / 12M return', html: retHtml, tip: 'Adjusted total price returns over 3 months and 12 months.' },
       { label: '21 EMA / 50 SMA', val: detail.ema21 && detail.sma50 ? `₹${fmtNum(detail.ema21, 0)} / ₹${fmtNum(detail.sma50, 0)}` : '—', tip: 'Short-term 21-day EMA and medium-term 50-day SMA.' }
     ];
 
@@ -2467,8 +2474,8 @@
           <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
             <div style="display:flex;align-items:center;gap:8px;">
               ${iconSvg('briefcase', '')}
-              <strong style="font-size:14px;">Your position</strong>
-              <span class="pill pill-accent num">${snap.weight.toFixed(1)}% of portfolio</span>
+              <strong style="font-size:16px;">Your position</strong>
+              <span class="pill num">${snap.weight.toFixed(1)}% of portfolio</span>
             </div>
             <div style="display:flex;align-items:center;gap:6px;">
               <button type="button" class="btn btn-sm" data-panel-pf-toggle="1">${iconSvg('edit-3', 'ic-sm')}<span>Edit</span></button>
@@ -2527,8 +2534,8 @@
     body.innerHTML = `
       <!-- Scorecard Badges & Corporate Action Flags -->
       <div class="scorecard-row">
-        ${badges.map((b) => `<span class="pill ${b.accent ? 'pill-accent' : ''}" data-tip="${esc(b.tip)}">${esc(b.text)}</span>`).join('')}
-        ${flags.map((f) => `<span class="pill pill-flag" data-tip="${esc(f)}">${iconSvg('alert-triangle', 'ic-sm')}<span>${esc(f)}</span></span>`).join('')}
+        ${badges.map((b) => `<span class="pill" data-tip="${esc(b.tip)}">${esc(b.text)}</span>`).join('')}
+        ${flags.map((f) => `<span class="pill pill-warn" data-tip="${esc(f)}">${iconSvg('alert-triangle', 'ic-sm')}<span>${esc(f)}</span></span>`).join('')}
       </div>
 
       <!-- Portfolio Position Card (Two-way link to Portfolio Tracker) -->
@@ -2544,7 +2551,7 @@
               <div class="muted" style="font-size:12px;">${esc(nextEarn.details || nextEarn.purpose || 'Scheduled quarterly results')}</div>
             </div>
           </div>
-          <span class="pill">${esc(nextEarn.status || 'Scheduled')}</span>
+          <span class="pill ${/estimated|unverified|verify/i.test(nextEarn.status || '') ? 'pill-warn' : ''}">${esc(nextEarn.status || 'Scheduled')}</span>
         </div>
       ` : ''}
 
@@ -2553,13 +2560,13 @@
         <div class="chart-controls">
           <div class="chart-ma-legend">
             <button type="button" class="ma-toggle ${state.chartState.showEma21 ? 'active' : ''}" data-ma-toggle="ema21">
-              <span class="ma-swatch" style="background:#818CF8;"></span><span>EMA 21</span>
+              <span class="ma-swatch ma-swatch-ema21"></span><span>EMA 21</span>
             </button>
             <button type="button" class="ma-toggle ${state.chartState.showSma50 ? 'active' : ''}" data-ma-toggle="sma50">
-              <span class="ma-swatch" style="background:#38BDF8;"></span><span>SMA 50</span>
+              <span class="ma-swatch ma-swatch-sma50"></span><span>SMA 50</span>
             </button>
             <button type="button" class="ma-toggle ${state.chartState.showSma200 ? 'active' : ''}" data-ma-toggle="sma200">
-              <span class="ma-swatch" style="background:#94A3B8;"></span><span>SMA 200</span>
+              <span class="ma-swatch ma-swatch-sma200"></span><span>SMA 200</span>
             </button>
           </div>
           <div style="display:inline-flex;gap:4px;">
@@ -2576,7 +2583,7 @@
 
       <!-- Key Metrics Grid with Metric Tooltips -->
       <div>
-        <h3 style="font-size:14px;font-weight:600;margin-bottom:8px;">Key metrics</h3>
+        <h3 class="card-title" style="margin-bottom:8px;">Key metrics</h3>
         <div class="metrics-grid">
           ${metrics.map((m) => `
             <div class="metric-box">
@@ -2586,7 +2593,7 @@
                   <button type="button" class="tip-btn" data-tip="${esc(m.tip)}" aria-label="About ${esc(m.label)}">${iconSvg('info', 'ic-sm')}</button>
                 </span>
               </div>
-              <div class="metric-value num ${m.cls || ''}">${esc(m.val)}</div>
+              <div class="metric-value num ${m.cls || ''}">${m.html != null ? m.html : esc(m.val)}</div>
             </div>
           `).join('')}
         </div>
@@ -2597,26 +2604,26 @@
         <div class="card">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px;">
             <div>
-              <h3 style="font-size:14px;font-weight:600;">Latest quarterly results</h3>
+              <h3 class="card-title">Latest quarterly results</h3>
               <div class="muted" style="font-size:12px;">Quarter ended ${esc(fmtDateShort(linkedResult.periodEnd))}</div>
             </div>
-            <span class="pill ${linkedResult.verdict === 'BEAT' ? 'pill-accent' : ''}">${esc(linkedResult.verdictLabel || linkedResult.verdict || '')}</span>
+            <span class="pill">${esc(linkedResult.verdictLabel || linkedResult.verdict || '')}</span>
           </div>
           <div class="result-kpi-row num" style="margin-bottom:12px;">
             <div>
               <div class="muted" style="font-size:12px;">Revenue</div>
               <div style="font-weight:600;">${esc(linkedResult.revDisplay || fmtCr(linkedResult.revCr))}</div>
-              <div style="font-size:12px;" class="${(linkedResult.revYoyPct ?? 0) >= 0 ? 'up' : 'down'}">${fmtSigned(linkedResult.revYoyPct, 1, '%')} YoY</div>
+              <div style="font-size:12px;" class="${linkedResult.revYoyPct == null ? 'muted' : linkedResult.revYoyPct >= 0 ? 'up' : 'down'}">${fmtSigned(linkedResult.revYoyPct, 1, '%')} YoY</div>
             </div>
             <div>
               <div class="muted" style="font-size:12px;">Net profit</div>
               <div style="font-weight:600;">${esc(linkedResult.patDisplay || fmtCr(linkedResult.patCr))}</div>
-              <div style="font-size:12px;" class="${(linkedResult.patYoyPct ?? 0) >= 0 ? 'up' : 'down'}">${fmtSigned(linkedResult.patYoyPct, 1, '%')} YoY</div>
+              <div style="font-size:12px;" class="${linkedResult.patYoyPct == null ? 'muted' : linkedResult.patYoyPct >= 0 ? 'up' : 'down'}">${fmtSigned(linkedResult.patYoyPct, 1, '%')} YoY</div>
             </div>
             <div>
               <div class="muted" style="font-size:12px;">EPS</div>
               <div style="font-weight:600;">${linkedResult.epsActual != null ? '₹' + fmtNum(linkedResult.epsActual, 2) : '—'}</div>
-              <div style="font-size:12px;" class="${(linkedResult.epsSurprisePct ?? 0) >= 0 ? 'up' : 'down'}">${linkedResult.epsSurprisePct != null ? fmtSigned(linkedResult.epsSurprisePct, 1, '% vs est') : '—'}</div>
+              <div style="font-size:12px;" class="${linkedResult.epsSurprisePct == null ? 'muted' : linkedResult.epsSurprisePct >= 0 ? 'up' : 'down'}">${linkedResult.epsSurprisePct != null ? fmtSigned(linkedResult.epsSurprisePct, 1, '% vs est') : '—'}</div>
             </div>
           </div>
           ${linkedResult.conclusion ? `<p style="font-size:12px;color:var(--text-muted);margin-bottom:12px;">${esc(linkedResult.conclusion)}</p>` : ''}
@@ -2636,7 +2643,7 @@
 
       <!-- Inline Personal Note Editor -->
       <div class="card">
-        <h3 style="font-size:14px;font-weight:600;margin-bottom:8px;">Personal note for ${esc(sym)}</h3>
+        <h3 class="card-title" style="margin-bottom:8px;">Personal note for ${esc(sym)}</h3>
         <div style="display:flex;gap:8px;margin-bottom:8px;">
           <select id="panel-note-tag" class="input-ctrl" style="width:auto;height:36px;">
             ${['Watchlist', 'Earnings watch', 'Breakout setup', 'Core holding', 'Avoid'].map((t) =>
@@ -2721,19 +2728,22 @@
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
     const cs = getComputedStyle(document.documentElement);
-    const colUp = cs.getPropertyValue('--up').trim() || '#10B981';
-    const colDown = cs.getPropertyValue('--down').trim() || '#EF4444';
-    const colBorder = cs.getPropertyValue('--border').trim() || '#263042';
-    const colMuted = cs.getPropertyValue('--text-muted').trim() || '#94A3B8';
-    const colText = cs.getPropertyValue('--text').trim() || '#F1F5F9';
+    const colUp = cs.getPropertyValue('--up').trim();
+    const colDown = cs.getPropertyValue('--down').trim();
+    const colAccent = cs.getPropertyValue('--accent').trim();
+    const colText = cs.getPropertyValue('--text').trim();
+    const chartFont = '12px "Inter", system-ui, -apple-system, sans-serif';
 
     ctx.clearRect(0, 0, width, height);
 
     if (allBars.length < 5) {
-      ctx.fillStyle = colMuted;
-      ctx.font = '12px "IBM Plex Sans", sans-serif';
+      ctx.save();
+      ctx.globalAlpha = 0.6;
+      ctx.fillStyle = colText;
+      ctx.font = chartFont;
       ctx.textAlign = 'center';
       ctx.fillText('Daily price history unavailable for this symbol.', width / 2, height / 2);
+      ctx.restore();
       return;
     }
 
@@ -2776,23 +2786,27 @@
     const xAt = (i) => padL + ((i + 0.5) / bars.length) * plotW;
     const yAt = (p) => padT + (1 - (p - minP) / (maxP - minP)) * priceH;
 
-    // Horizontal grid lines + right price axis
-    ctx.strokeStyle = colBorder;
-    ctx.lineWidth = 1;
-    ctx.fillStyle = colMuted;
-    ctx.font = '12px "IBM Plex Sans", sans-serif';
+    // Horizontal grid lines (--text at 12%) + right price axis (--text at 60%)
+    ctx.font = chartFont;
     ctx.textAlign = 'left';
     for (let g = 0; g <= 3; g++) {
       const y = padT + (g / 3) * priceH;
       const pVal = maxP - (g / 3) * (maxP - minP);
+      ctx.save();
+      ctx.strokeStyle = colText;
+      ctx.globalAlpha = 0.12;
+      ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.moveTo(padL, y);
       ctx.lineTo(width - padR, y);
       ctx.stroke();
+      ctx.globalAlpha = 0.6;
+      ctx.fillStyle = colText;
       ctx.fillText(fmtNum(pVal, pVal >= 1000 ? 0 : 1), width - padR + 6, y + 4);
+      ctx.restore();
     }
 
-    // Volume bars + Candlesticks
+    // Volume bars (--up / --down at reduced opacity) + Candlesticks (--up / --down)
     const candleW = Math.max(1.5, (plotW / bars.length) * 0.65);
     const volBaseY = height - padB;
     for (let i = 0; i < bars.length; i++) {
@@ -2803,8 +2817,11 @@
 
       // Volume
       const vh = ((b.v || 0) / maxV) * volH;
-      ctx.fillStyle = isUp ? 'rgba(16,185,129,0.28)' : 'rgba(239,68,68,0.28)';
+      ctx.save();
+      ctx.globalAlpha = 0.25;
+      ctx.fillStyle = col;
       ctx.fillRect(x - candleW / 2, volBaseY - vh, candleW, vh);
+      ctx.restore();
 
       // Wick
       ctx.strokeStyle = col;
@@ -2821,10 +2838,14 @@
       ctx.fillRect(x - candleW / 2, topY, candleW, Math.max(1.5, botY - topY));
     }
 
-    // Moving Average overlays
-    function drawMA(arr, color) {
+    // Moving Average overlays:
+    // EMA 21: --accent solid; SMA 50: muted dashed; SMA 200: thin solid --text
+    function drawMA(arr, color, lineWidth, dash, alpha) {
+      ctx.save();
       ctx.strokeStyle = color;
-      ctx.lineWidth = 1.5;
+      ctx.lineWidth = lineWidth;
+      ctx.globalAlpha = alpha;
+      ctx.setLineDash(dash);
       ctx.beginPath();
       let started = false;
       for (let i = 0; i < arr.length; i++) {
@@ -2835,16 +2856,16 @@
         else ctx.lineTo(x, y);
       }
       ctx.stroke();
+      ctx.restore();
     }
-    if (state.chartState.showEma21) drawMA(ema21, '#818CF8');
-    if (state.chartState.showSma50) drawMA(sma50, '#38BDF8');
-    if (state.chartState.showSma200) drawMA(sma200, '#94A3B8');
+    if (state.chartState.showEma21) drawMA(ema21, colAccent, 1.5, [], 1);
+    if (state.chartState.showSma50) drawMA(sma50, colText, 1.5, [5, 4], 0.6);
+    if (state.chartState.showSma200) drawMA(sma200, colText, 1, [], 1);
 
     // Average buy price reference line if held in Portfolio
     const activeHold = state.activeStockSymbol ? getHolding(state.activeStockSymbol) : null;
     if (activeHold && activeHold.avgPrice >= minP && activeHold.avgPrice <= maxP) {
       const avgY = yAt(activeHold.avgPrice);
-      const colAccent = cs.getPropertyValue('--accent').trim() || '#818CF8';
       ctx.save();
       ctx.strokeStyle = colAccent;
       ctx.lineWidth = 1.25;
@@ -2855,20 +2876,24 @@
       ctx.stroke();
       ctx.setLineDash([]);
       ctx.fillStyle = colAccent;
-      ctx.font = '12px "IBM Plex Sans", sans-serif';
+      ctx.font = chartFont;
       ctx.textAlign = 'left';
       ctx.fillText(`Avg ₹${fmtNum(activeHold.avgPrice, 0)}`, padL + 4, Math.max(padT + 12, avgY - 4));
       ctx.restore();
     }
 
-    // Bottom date ticks
-    ctx.fillStyle = colMuted;
+    // Bottom date ticks (--text at 60%)
+    ctx.save();
+    ctx.globalAlpha = 0.6;
+    ctx.fillStyle = colText;
+    ctx.font = chartFont;
     ctx.textAlign = 'left';
     ctx.fillText(fmtDateShort(bars[0].date), padL, height - 4);
     ctx.textAlign = 'center';
     ctx.fillText(fmtDateShort(bars[Math.floor(bars.length / 2)].date), padL + plotW / 2, height - 4);
     ctx.textAlign = 'right';
     ctx.fillText(fmtDateShort(bars[bars.length - 1].date), width - padR, height - 4);
+    ctx.restore();
 
     // Crosshair + OHLC readout
     const inspectIdx = state.chartState.hoverIdx != null ? state.chartState.hoverIdx : bars.length - 1;
@@ -2876,7 +2901,8 @@
     if (state.chartState.hoverIdx != null) {
       const cx = xAt(inspectIdx);
       ctx.save();
-      ctx.strokeStyle = colMuted;
+      ctx.strokeStyle = colText;
+      ctx.globalAlpha = 0.6;
       ctx.setLineDash([3, 3]);
       ctx.beginPath();
       ctx.moveTo(cx, padT);
@@ -2886,23 +2912,285 @@
     }
 
     if (ohlcBar && b) {
-      const cls = b.c >= b.o ? 'up' : 'down';
       ohlcBar.innerHTML = `
-        <span style="color:${colText};font-weight:500;">${esc(fmtDateShort(b.date))}</span>
+        <span style="color:var(--text);font-weight:500;">${esc(fmtDateShort(b.date))}</span>
         <span>O ${fmtNum(b.o, 2)}</span>
         <span>H ${fmtNum(b.h, 2)}</span>
         <span>L ${fmtNum(b.l, 2)}</span>
-        <span class="${cls}" style="font-weight:600;">C ${fmtNum(b.c, 2)}</span>
+        <span style="color:var(--text);font-weight:600;">C ${fmtNum(b.c, 2)}</span>
         <span>Vol ${b.v ? Number(b.v).toLocaleString('en-IN') : '—'}</span>
       `;
     }
   }
 
   /* ==========================================================================
+     11B. HIDDEN STYLE REVIEW PAGE (#/style)
+     ========================================================================== */
+  function renderStyleGuideView() {
+    const container = document.getElementById('view-style');
+    if (!container) return;
+
+    const tokenSpecs = [
+      { varName: '--bg', role: 'Page canvas background' },
+      { varName: '--surface', role: 'Cards, panels, tables' },
+      { varName: '--text', role: 'Primary text & table numbers' },
+      { varName: '--accent', role: 'Selected state, primary CTA, RS bar, EMA 21' },
+      { varName: '--up', role: 'Positive change %, returns, alpha, inflows' },
+      { varName: '--down', role: 'Negative change %, returns, alpha, outflows' },
+      { varName: '--warn', role: 'Verify, Estimated, Unverified only' }
+    ];
+
+    function buildThemeFrame(themeKey, label) {
+      return `
+        <div class="style-theme-frame" data-theme="${themeKey}" data-style-frame="${themeKey}">
+          <div class="section-head" style="margin-bottom:0;">
+            <h2 class="card-title">${label} theme</h2>
+            <span class="pill">${themeKey === 'light' ? 'Default' : 'Toggle'}</span>
+          </div>
+
+          <!-- 7 Colour Swatches -->
+          <div>
+            <div class="muted" style="font-size:12px;margin-bottom:8px;">7 CSS colour tokens + opacity derivations (border 12%, muted 60%)</div>
+            <div class="style-swatch-grid">
+              ${tokenSpecs.map((t) => `
+                <div class="style-swatch">
+                  <div class="style-swatch-chip" style="background:var(${t.varName});"></div>
+                  <div class="style-swatch-meta">
+                    <strong style="font-size:12px;">${t.varName}</strong>
+                    <span class="muted num" data-swatch-hex="${themeKey}:${t.varName}"></span>
+                    <span class="muted" style="font-size:12px;">${t.role}</span>
+                  </div>
+                </div>
+              `).join('')}
+              <div class="style-swatch">
+                <div class="style-swatch-chip" style="background:var(--surface);display:flex;align-items:center;justify-content:center;gap:8px;padding:0 8px;">
+                  <span style="width:20px;height:20px;border-radius:4px;border:2px solid var(--border);display:inline-block;"></span>
+                  <span class="muted" style="font-size:12px;font-weight:500;">60%</span>
+                </div>
+                <div class="style-swatch-meta">
+                  <strong style="font-size:12px;">--text opacity</strong>
+                  <span class="muted num">12% border · 60% muted</span>
+                  <span class="muted" style="font-size:12px;">Derived from --text</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Up / Down Signed Moves -->
+          <div class="card">
+            <h3 class="card-title" style="margin-bottom:8px;">Up &amp; down colours (signed only)</h3>
+            <div class="style-row-wrap num" style="gap:16px;">
+              <span class="up" style="font-weight:600;">▲ +2.45%</span>
+              <span class="down" style="font-weight:600;">▼ -1.38%</span>
+              <span class="up" style="font-weight:500;">+14.2% 3M alpha</span>
+              <span class="down" style="font-weight:500;">-6.4% 3M alpha</span>
+              <span class="up" style="font-weight:500;">+₹1,420 Cr FII</span>
+              <span class="down" style="font-weight:500;">-₹890 Cr FII</span>
+            </div>
+          </div>
+
+          <!-- Pills, Tags & Buttons -->
+          <div class="card">
+            <h3 class="card-title" style="margin-bottom:8px;">Pills, tags &amp; buttons</h3>
+            <div class="style-row-wrap" style="margin-bottom:12px;">
+              <span class="pill">Neutral pill</span>
+              <span class="pill">Large-Cap</span>
+              <span class="pill num">RS 94</span>
+              <span class="pill pill-selected">Selected item</span>
+              <span class="pill pill-warn">Verify</span>
+              <span class="pill pill-warn">Estimated</span>
+              <span class="pill pill-warn">Unverified</span>
+            </div>
+            <div class="style-row-wrap">
+              <button type="button" class="btn btn-primary">Primary button</button>
+              <button type="button" class="btn">Default button</button>
+              <button type="button" class="btn btn-sm">Small button</button>
+              <button type="button" class="btn btn-ghost">Ghost action</button>
+            </div>
+          </div>
+
+          <!-- Index Card & Standard Card -->
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px;">
+            <article class="index-card">
+              <div class="index-card-top">
+                <span class="index-card-name">Nifty 50</span>
+                <span class="pill num">RSI 58</span>
+              </div>
+              <div class="index-card-price-row num">
+                <span class="index-card-price">24,812.40</span>
+                <span class="index-card-chg up">+0.84%</span>
+              </div>
+              <div class="range-bar-track"><span class="range-bar-dot" style="left:76%;"></span></div>
+              <div class="index-card-meta num">
+                <span>L 21,281</span>
+                <span>H 26,277</span>
+              </div>
+            </article>
+
+            <div class="card" style="display:flex;flex-direction:column;justify-content:space-between;gap:8px;">
+              <div>
+                <h3 class="card-title">Chart overlays</h3>
+                <div class="muted" style="font-size:12px;margin-top:4px;">Moving averages &amp; RS bar</div>
+              </div>
+              <div class="style-row-wrap">
+                <span class="ma-toggle active"><span class="ma-swatch ma-swatch-ema21"></span><span>EMA 21</span></span>
+                <span class="ma-toggle active"><span class="ma-swatch ma-swatch-sma50"></span><span>SMA 50</span></span>
+                <span class="ma-toggle active"><span class="ma-swatch ma-swatch-sma200"></span><span>SMA 200</span></span>
+              </div>
+              <div class="rs-cell">
+                <span class="muted" style="font-size:12px;">RS</span>
+                <div class="rs-bar-bg"><div class="rs-bar-fill" style="width:92%;"></div></div>
+                <span class="rs-val num">92</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    container.innerHTML = `
+      <div class="section-head">
+        <div>
+          <h1 class="section-title">Style guide</h1>
+          <div class="section-sub">7-colour palette, Inter typography (400 / 500 / 600), and component tokens in Light and Dark themes</div>
+        </div>
+        <button type="button" class="btn btn-sm" id="btn-style-toggle-theme">Switch active theme</button>
+      </div>
+
+      <!-- Both Themes Side-by-Side -->
+      <div class="section-block style-theme-pair">
+        ${buildThemeFrame('light', 'Light')}
+        ${buildThemeFrame('dark', 'Dark')}
+      </div>
+
+      <!-- Typography Scale -->
+      <div class="card section-block">
+        <h2 class="card-title" style="margin-bottom:8px;">Typography — Inter (weights 400, 500, 600 · tabular figures)</h2>
+        <div class="style-type-row">
+          <div>
+            <div style="font-size:28px;font-weight:600;line-height:1.15;" class="num">24,812.40</div>
+            <div class="muted" style="font-size:12px;">28px · Weight 600 · Large index values</div>
+          </div>
+          <span class="pill num">--text-index · 28px</span>
+        </div>
+        <div class="style-type-row">
+          <div>
+            <div style="font-size:24px;font-weight:600;line-height:1.25;">Key indices &amp; Stock screener</div>
+            <div class="muted" style="font-size:12px;">24px · Weight 600 · Page titles</div>
+          </div>
+          <span class="pill num">--text-page · 24px</span>
+        </div>
+        <div class="style-type-row">
+          <div>
+            <div style="font-size:16px;font-weight:600;line-height:1.3;">Market breadth &amp; Institutional flows</div>
+            <div class="muted" style="font-size:12px;">16px · Weight 600 · Card titles</div>
+          </div>
+          <span class="pill num">--text-card · 16px</span>
+        </div>
+        <div class="style-type-row">
+          <div>
+            <div style="font-size:14px;font-weight:400;">Body copy and data table cells use Inter 14px with right-aligned tabular figures: <span class="num" style="font-weight:500;">₹1,428.50</span></div>
+            <div class="muted" style="font-size:12px;">14px · Weight 400 / 500 · Body &amp; table</div>
+          </div>
+          <span class="pill num">--text-body · 14px</span>
+        </div>
+        <div class="style-type-row">
+          <div>
+            <div class="muted" style="font-size:12px;font-weight:500;">12px metadata, table headers, pills, timestamps, and chart axis ticks</div>
+            <div class="muted" style="font-size:12px;">12px · Weight 400 / 500 · Meta</div>
+          </div>
+          <span class="pill num">--text-meta · 12px</span>
+        </div>
+      </div>
+
+      <!-- Sample Data Table -->
+      <div class="section-block">
+        <div class="section-head">
+          <h2 class="card-title">Table style (neutral metrics vs signed change / alpha)</h2>
+          <span class="section-sub">Right-aligned tabular figures; RS, RSI, volume ratio, market cap, SD &amp; beta remain --text</span>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Stock</th>
+                <th class="num-col">Price</th>
+                <th class="num-col">Day move</th>
+                <th>RS rank</th>
+                <th class="num-col">RSI 14</th>
+                <th class="num-col">Vol ratio</th>
+                <th class="num-col">Market cap</th>
+                <th class="num-col">1Y SD</th>
+                <th class="num-col">1Y beta</th>
+                <th class="num-col">3M alpha</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>
+                  <div class="stock-link">RELIANCE <span class="pill">Large-Cap</span></div>
+                  <div class="muted" style="font-size:12px;">Reliance Industries Ltd</div>
+                </td>
+                <td class="num-col num">₹1,324.80</td>
+                <td class="num-col num up">+1.84%</td>
+                <td>
+                  <div class="rs-cell">
+                    <div class="rs-bar-bg"><div class="rs-bar-fill" style="width:91%;"></div></div>
+                    <span class="rs-val num">91</span>
+                  </div>
+                </td>
+                <td class="num-col num">64.2</td>
+                <td class="num-col num">1.65x</td>
+                <td class="num-col num">₹17.92L Cr</td>
+                <td class="num-col num">21.4%</td>
+                <td class="num-col num">1.08</td>
+                <td class="num-col num up">+8.6%</td>
+              </tr>
+              <tr>
+                <td>
+                  <div class="stock-link">TCS <span class="pill pill-warn">Estimated</span></div>
+                  <div class="muted" style="font-size:12px;">Tata Consultancy Services Ltd</div>
+                </td>
+                <td class="num-col num">₹4,112.25</td>
+                <td class="num-col num down">-0.92%</td>
+                <td>
+                  <div class="rs-cell">
+                    <div class="rs-bar-bg"><div class="rs-bar-fill" style="width:62%;"></div></div>
+                    <span class="rs-val num">62</span>
+                  </div>
+                </td>
+                <td class="num-col num">47.8</td>
+                <td class="num-col num">0.94x</td>
+                <td class="num-col num">₹14.88L Cr</td>
+                <td class="num-col num">18.9%</td>
+                <td class="num-col num">0.76</td>
+                <td class="num-col num down">-4.1%</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    `;
+
+    // Populate live computed CSS variable hex labels dynamically (no hardcoded hex strings in JS)
+    ['light', 'dark'].forEach((themeKey) => {
+      const frame = container.querySelector(`[data-style-frame="${themeKey}"]`);
+      if (!frame) return;
+      const cs = getComputedStyle(frame);
+      tokenSpecs.forEach((t) => {
+        const el = container.querySelector(`[data-swatch-hex="${themeKey}:${t.varName}"]`);
+        if (el) el.textContent = cs.getPropertyValue(t.varName).trim().toUpperCase();
+      });
+    });
+
+    document.getElementById('btn-style-toggle-theme')?.addEventListener('click', toggleTheme);
+  }
+
+  /* ==========================================================================
      12. NAVIGATION, DRAWERS & EVENT DELEGATION
      ========================================================================== */
   function switchView(viewName, updateHash = true) {
-    if (!['pulse', 'screener', 'portfolio', 'results', 'earnings', 'notes'].includes(viewName)) return;
+    if (!['pulse', 'screener', 'portfolio', 'results', 'earnings', 'notes', 'style'].includes(viewName)) return;
     state.view = viewName;
 
     document.querySelectorAll('.view-section').forEach((sec) => {
@@ -2918,6 +3206,7 @@
     if (viewName === 'screener') renderScreener();
     if (viewName === 'portfolio') renderPortfolioView();
     if (viewName === 'notes') renderNotesView();
+    if (viewName === 'style') renderStyleGuideView();
   }
 
   function handleHashRoute() {
@@ -2930,7 +3219,7 @@
     if (state.activeStockSymbol) {
       closeStockPanel(false);
     }
-    const viewMatch = /^#\/(pulse|screener|portfolio|results|earnings|notes)$/.exec(hash);
+    const viewMatch = /^#\/(pulse|screener|portfolio|results|earnings|notes|style)$/.exec(hash);
     if (viewMatch) {
       switchView(viewMatch[1], false);
     }
@@ -3628,6 +3917,7 @@
     bindAllEvents();
     renderPortfolioView();
     renderNotesView();
+    handleHashRoute();
     loadAllData(false);
   }
 
