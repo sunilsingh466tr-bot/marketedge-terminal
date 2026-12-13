@@ -270,12 +270,12 @@
               </div>
             </div>
 
-            <!-- Widget 4: Clickable Sector Chips -->
+            <!-- Widget 4: Clickable Sector Chips + Sector RS Rotation Table -->
             <div class="section-block" data-widget-id="sector_rs">
               <div class="section-head">
                 <h2 class="section-title">
-                  <span>Sectors by relative strength</span>
-                  <button type="button" class="tip-btn" data-tip="Sectors ranked by median Relative Strength (RS) rank across qualifying stocks. Click any sector chip to filter the screener." aria-label="About sector chips">
+                  <span>Sectors by relative strength &amp; rotation</span>
+                  <button type="button" class="tip-btn" data-tip="Sectors ranked by median Relative Strength (RS) rank plus 1-week and 1-month NSE sectoral index RS rank rotation. Click any sector to filter the screener." aria-label="About sector chips and rotation">
                     <span class="ic ic-sm" data-icon="info"></span>
                   </button>
                 </h2>
@@ -287,6 +287,7 @@
                 <span class="skel skel-sm" style="width:110px;height:30px;border-radius:999px;"></span>
                 <span class="skel skel-sm" style="width:130px;height:30px;border-radius:999px;"></span>
               </div>
+              <div class="table-wrap" id="sector-rotation-wrap" style="margin-top:12px;"></div>
             </div>
 
             <!-- Widget 5: Prominent RS Leaders Table -->
@@ -335,7 +336,16 @@
               <h1 class="section-title">Stock screener</h1>
               <div class="section-sub" id="screener-match-summary">Loading NSE liquid universe...</div>
             </div>
-            <div style="display:flex;align-items:center;gap:8px;">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <button type="button" class="btn btn-sm" id="btn-open-compare">
+                <span class="ic ic-sm" data-icon="bar-chart-2"></span>
+                <span>Compare</span>
+                <span class="pill num" id="compare-count-badge">0</span>
+              </button>
+              <button type="button" class="btn btn-sm" id="btn-save-preset" title="Save current filter settings as a custom preset">
+                <span class="ic ic-sm" data-icon="plus"></span>
+                <span>Save preset</span>
+              </button>
               <button type="button" class="btn btn-sm" id="btn-export-csv">
                 <span class="ic ic-sm" data-icon="download"></span>
                 <span>Export CSV</span>
@@ -343,7 +353,7 @@
             </div>
           </div>
 
-          <!-- Preset Screens as Tabs -->
+          <!-- Preset Screens as Tabs (Built-in + User Custom Presets) -->
           <div class="preset-tabs" id="preset-tabs" role="tablist" aria-label="Preset screens">
             <button type="button" class="preset-tab active" data-preset="leaders" role="tab" aria-selected="true">Leaders near highs</button>
             <button type="button" class="preset-tab" data-preset="breakouts" role="tab" aria-selected="false">Volume breakouts</button>
@@ -581,6 +591,21 @@
                     <option value="Avoid">Avoid</option>
                   </select>
                 </div>
+                <div class="note-levels-grid">
+                  <div class="form-field" style="margin-bottom:0;">
+                    <label for="note-entry">Entry (₹)</label>
+                    <input type="number" id="note-entry" class="input-ctrl num" placeholder="Optional" min="0" step="any">
+                  </div>
+                  <div class="form-field" style="margin-bottom:0;">
+                    <label for="note-target">Target (₹)</label>
+                    <input type="number" id="note-target" class="input-ctrl num" placeholder="Optional" min="0" step="any">
+                  </div>
+                  <div class="form-field" style="margin-bottom:0;">
+                    <label for="note-stop">Stop (₹)</label>
+                    <input type="number" id="note-stop" class="input-ctrl num" placeholder="Optional" min="0" step="any">
+                  </div>
+                </div>
+                <div class="muted" style="font-size:12px;margin:4px 0 12px;">Optional price levels draw automatically as horizontal lines on that stock's chart.</div>
                 <div class="form-field">
                   <label for="note-body">Research notes</label>
                   <textarea id="note-body" class="input-ctrl" placeholder="Key triggers, support levels, or quarterly takeaways..." required></textarea>
@@ -672,6 +697,17 @@
               <div class="portfolio-kpi-val" id="pf-kpi-day">₹0</div>
               <div class="portfolio-kpi-sub" id="pf-kpi-day-pct">0.00%</div>
             </div>
+
+            <div class="portfolio-kpi-card">
+              <div class="portfolio-kpi-label">
+                <span>Portfolio beta</span>
+                <button type="button" class="tip-btn" data-tip="Value-weighted 1-year beta across your holdings relative to each stock's benchmark index. Beta > 1.0 implies higher market sensitivity." aria-label="About portfolio beta">
+                  <span class="ic ic-sm" data-icon="info"></span>
+                </button>
+              </div>
+              <div class="portfolio-kpi-val" id="pf-kpi-beta">—</div>
+              <div class="portfolio-kpi-sub muted" id="pf-kpi-risk-meta">Add holdings to compute</div>
+            </div>
           </div>
 
           <!-- Add / Edit Holding Card -->
@@ -709,14 +745,57 @@
             </form>
           </div>
 
-          <!-- Sector Allocation Breakdown (hidden when empty) -->
+          <!-- Sector & Market-Cap Allocation Breakdown (hidden when empty) -->
           <div class="card section-block" id="portfolio-alloc-card" style="display:none;">
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px;">
-              <h2 class="card-title">Sector allocation</h2>
-              <span class="muted" style="font-size:12px;">Weighted by current market value</span>
+            <div class="alloc-split-grid">
+              <div>
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;flex-wrap:wrap;">
+                  <h2 class="card-title">Sector allocation</h2>
+                  <span class="muted" id="portfolio-sector-note" style="font-size:12px;">Weighted by current market value</span>
+                </div>
+                <div class="alloc-bar" id="portfolio-alloc-bar"></div>
+                <div class="alloc-legend num" id="portfolio-alloc-legend"></div>
+              </div>
+              <div>
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;flex-wrap:wrap;">
+                  <h2 class="card-title">Market-cap allocation</h2>
+                  <span class="muted" style="font-size:12px;">Large / Mid / Small / Micro-Cap</span>
+                </div>
+                <div class="alloc-bar" id="portfolio-cap-bar"></div>
+                <div class="alloc-legend num" id="portfolio-cap-legend"></div>
+              </div>
             </div>
-            <div class="alloc-bar" id="portfolio-alloc-bar"></div>
-            <div class="alloc-legend num" id="portfolio-alloc-legend"></div>
+          </div>
+
+          <!-- Risk & Position-Size Calculator -->
+          <div class="card section-block" id="portfolio-sizer-card">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px;flex-wrap:wrap;">
+              <h2 class="card-title">Position-size &amp; risk calculator</h2>
+              <span class="muted" style="font-size:12px;">Calculate suggested shares from account risk budget and stop-loss level</span>
+            </div>
+            <div class="sizer-inputs-grid">
+              <div class="form-field" style="margin-bottom:0;">
+                <label for="sizer-symbol">Stock (optional)</label>
+                <input type="text" id="sizer-symbol" class="input-ctrl" placeholder="e.g. RELIANCE" autocomplete="off">
+              </div>
+              <div class="form-field" style="margin-bottom:0;">
+                <label for="sizer-capital">Account capital (₹)</label>
+                <input type="number" id="sizer-capital" class="input-ctrl num" value="500000" min="1000" step="1000">
+              </div>
+              <div class="form-field" style="margin-bottom:0;">
+                <label for="sizer-risk-pct">Max risk (%)</label>
+                <input type="number" id="sizer-risk-pct" class="input-ctrl num" value="1" min="0.1" max="20" step="0.1">
+              </div>
+              <div class="form-field" style="margin-bottom:0;">
+                <label for="sizer-entry">Entry price (₹)</label>
+                <input type="number" id="sizer-entry" class="input-ctrl num" placeholder="e.g. 1300" min="0.01" step="any">
+              </div>
+              <div class="form-field" style="margin-bottom:0;">
+                <label for="sizer-stop">Stop price (₹)</label>
+                <input type="number" id="sizer-stop" class="input-ctrl num" placeholder="e.g. 1220" min="0.01" step="any">
+              </div>
+            </div>
+            <div class="sizer-output-grid num" id="sizer-output"></div>
           </div>
 
           <!-- Holdings Table (Desktop) -->
@@ -936,6 +1015,26 @@
       <div class="me-modal-foot">
         <span class="muted" style="font-size:12px;">Click any shortcut to run it immediately</span>
         <button type="button" class="btn btn-sm btn-primary" id="btn-done-shortcuts-modal">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Compare Stocks Modal (2–4 Stocks Side-by-Side) -->
+  <div class="me-modal-backdrop" id="modal-compare" role="dialog" aria-modal="true" aria-label="Compare stocks">
+    <div class="me-modal me-modal-wide">
+      <div class="me-modal-head">
+        <strong style="display:flex;align-items:center;gap:8px;">
+          <span class="ic muted" data-icon="bar-chart-2"></span>
+          <span>Compare stocks (2–4)</span>
+        </strong>
+        <button type="button" class="icon-btn" id="btn-close-compare-modal" aria-label="Close">
+          <span class="ic ic-lg" data-icon="x"></span>
+        </button>
+      </div>
+      <div class="me-modal-body" id="compare-modal-body"></div>
+      <div class="me-modal-foot">
+        <button type="button" class="btn btn-sm" id="btn-clear-compare">Clear selection</button>
+        <button type="button" class="btn btn-sm btn-primary" id="btn-done-compare-modal">Close</button>
       </div>
     </div>
   </div>

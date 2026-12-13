@@ -2300,8 +2300,205 @@ textarea.input-ctrl { resize: vertical; min-height: 96px; }
 @media (max-width: 960px) {
   .briefing-grid-3 { grid-template-columns: 1fr; }
   .style-theme-pair { grid-template-columns: 1fr; }
+  .alloc-split-grid { grid-template-columns: 1fr; }
+  .sizer-inputs-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .spark-grid-3 { grid-template-columns: 1fr; }
 }
 @media (max-width: 768px) {
   .briefing-grid-2 { grid-template-columns: 1fr; }
   .briefing-fii-chips { grid-template-columns: 1fr; }
+  .note-levels-grid { grid-template-columns: 1fr; }
+  .sizer-inputs-grid { grid-template-columns: 1fr; }
 }
+
+/* ==========================================================================
+   Quarterly Sparklines, Governance, Sector Rotation, Sizer & Compare Modal
+   ========================================================================== */
+.spark-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--s1);
+  margin-bottom: var(--s2);
+}
+
+.spark-tile {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.spark-tile-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: var(--text-meta);
+}
+
+.spark-svg {
+  width: 100%;
+  height: 36px;
+  display: block;
+}
+
+.compact-data-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-meta);
+}
+
+.compact-data-table th,
+.compact-data-table td {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border-subtle);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.compact-data-table th {
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.compact-data-table td.num-col,
+.compact-data-table th.num-col {
+  text-align: right;
+}
+
+.compact-data-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.gov-kpi-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  gap: var(--s1);
+  margin-bottom: var(--s2);
+}
+
+.gov-kpi-box {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 8px 10px;
+}
+
+.gov-subhead {
+  font-size: var(--text-meta);
+  font-weight: 600;
+  color: var(--text-muted);
+  margin: 12px 0 6px;
+}
+
+.note-levels-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--s1);
+  margin-bottom: 4px;
+}
+
+.alloc-split-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s3);
+}
+
+.sizer-inputs-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: var(--s1);
+  margin-bottom: var(--s2);
+}
+
+.sizer-output-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: var(--s1);
+  padding-top: var(--s1);
+  border-top: 1px solid var(--border-subtle);
+}
+
+.sizer-stat {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 8px 10px;
+}
+
+.preset-tab-custom {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.preset-del-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: none;
+  background: transparent;
+  color: inherit;
+  opacity: 0.7;
+  cursor: pointer;
+  padding: 0;
+  font-size: 12px;
+  line-height: 1;
+}
+
+.preset-del-btn:hover {
+  opacity: 1;
+}
+
+.me-modal-wide {
+  max-width: 920px;
+  width: min(920px, calc(100vw - 24px));
+}
+
+.compare-chips-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: var(--s2);
+}
+
+.compare-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  font-size: var(--text-meta);
+  font-weight: 500;
+}
+
+.compare-table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.chart-measure-hint {
+  font-size: var(--text-meta);
+  color: var(--text-muted);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 6px;
+}
+
+.dma-grid {
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+}
+

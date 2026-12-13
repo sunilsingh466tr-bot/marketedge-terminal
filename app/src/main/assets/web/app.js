@@ -130,6 +130,7 @@
     earningsBySymbol: new Map(),
     detailCache: new Map(),
     historyCache: new Map(),
+    niftyBars: null,
     liveQuotes: new Map(),
     prevQuotes: new Map(),
     liveAsOfIST: null,
@@ -137,6 +138,8 @@
     watchlist: loadWatchlist(),
     notes: loadNotes(),
     portfolio: loadPortfolio(),
+    customPresets: loadCustomPresets(),
+    compareList: loadCompareList(),
     portfolioUi: {
       sortBy: 'pnl',
       sortDir: 'desc',
@@ -150,7 +153,15 @@
       showEma21: true,
       showSma50: true,
       showSma200: true,
-      hoverIdx: null
+      showVolMa: true,
+      showLevels: true,
+      showRsLine: true,
+      showRsiPane: true,
+      hoverIdx: null,
+      dragStartIdx: null,
+      dragEndIdx: null,
+      isDragging: false,
+      rsNewHigh: false
     },
     screener: {
       preset: 'leaders',
@@ -173,6 +184,36 @@
       showExtraCols: false
     }
   };
+
+  function loadCustomPresets() {
+    try {
+      const raw = JSON.parse(localStorage.getItem('marketedge_custom_presets') || '[]');
+      return Array.isArray(raw) ? raw.filter((p) => p && p.id && p.label) : [];
+    } catch (e) {
+      return [];
+    }
+  }
+
+  function saveCustomPresets() {
+    try {
+      localStorage.setItem('marketedge_custom_presets', JSON.stringify(state.customPresets));
+    } catch (e) {}
+  }
+
+  function loadCompareList() {
+    try {
+      const raw = JSON.parse(localStorage.getItem('marketedge_compare_list') || '[]');
+      return Array.isArray(raw) ? raw.slice(0, 4).map((s) => String(s).toUpperCase()) : [];
+    } catch (e) {
+      return [];
+    }
+  }
+
+  function saveCompareList() {
+    try {
+      localStorage.setItem('marketedge_compare_list', JSON.stringify(state.compareList));
+    } catch (e) {}
+  }
 
   function loadWatchlist() {
     try {
@@ -1229,18 +1270,26 @@
 
   function renderBreadthDmaStats() {
     const dmaGrid = document.getElementById('breadth-dma-grid');
-    if (!dmaGrid || state.stocks.length === 0) return;
-    const n = state.stocks.length;
-    const above50 = state.stocks.filter((s) => s.above50Sma).length;
-    const above200 = state.stocks.filter((s) => s.above200Sma).length;
+    if (!dmaGrid) return;
+    const b = state.pulse?.breadth || {};
+    const n = state.stocks.length || b.universeCount || 0;
+    if (!n) return;
+    const above50 = state.stocks.length ? state.stocks.filter((s) => s.above50Sma).length : (b.above50Count || 0);
+    const above200 = state.stocks.length ? state.stocks.filter((s) => s.above200Sma).length : (b.above200Count || 0);
+    const highs52 = b.highs52 != null ? b.highs52 : state.stocks.filter((s) => (s.dist52Pct ?? 99) <= 5).length;
+    const lows52 = b.lows52 != null ? b.lows52 : null;
     dmaGrid.innerHTML = `
       <div class="dma-stat">
-        <div class="dma-label">Above 50-day SMA</div>
+        <div class="dma-label">Above 50-DMA</div>
         <div class="dma-val num">${((above50 / n) * 100).toFixed(1)}% <span class="muted" style="font-size:12px;font-weight:400;">(${above50})</span></div>
       </div>
       <div class="dma-stat">
-        <div class="dma-label">Above 200-day SMA</div>
+        <div class="dma-label">Above 200-DMA</div>
         <div class="dma-val num">${((above200 / n) * 100).toFixed(1)}% <span class="muted" style="font-size:12px;font-weight:400;">(${above200})</span></div>
+      </div>
+      <div class="dma-stat" data-tip="Liquid NSE stocks trading within 5% of their 52-week high vs within 5% of their 52-week low.">
+        <div class="dma-label">Near 52W High / Low</div>
+        <div class="dma-val num"><span class="up">▲ ${highs52}</span> <span class="muted">/</span> <span class="down">▼ ${lows52 != null ? lows52 : '—'}</span></div>
       </div>
     `;
   }
@@ -1340,6 +1389,51 @@
         <span class="muted num">(${sec.count})</span>
       </button>
     `).join('');
+
+    // Render NSE Sectoral Index RS Rotation table (1W & 1M rank shifts)
+    const rotWrap = document.getElementById('sector-rotation-wrap');
+    const rotIndices = state.pulse?.sectorRotation?.indices || [];
+    if (rotWrap) {
+      if (!rotIndices.length) {
+        rotWrap.style.display = 'none';
+      } else {
+        rotWrap.style.display = 'block';
+        const fmtRankDelta = (d) => {
+          if (d == null) return '<span class="muted">—</span>';
+          if (d > 0) return `<span class="up">▲ +${d}</span>`;
+          if (d < 0) return `<span class="down">▼ ${d}</span>`;
+          return '<span class="muted">0</span>';
+        };
+        rotWrap.innerHTML = `
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Sectoral index</th>
+                <th class="num-col">RS rank</th>
+                <th class="num-col">1W rank Δ</th>
+                <th class="num-col">1M rank Δ</th>
+                <th class="num-col">1W alpha</th>
+                <th class="num-col">1M alpha</th>
+                <th>Rotation</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${rotIndices.map((idx) => `
+                <tr data-sector-jump="${esc(idx.mappedSector || '')}">
+                  <td style="font-weight:500;">${esc(idx.name)}</td>
+                  <td class="num-col num">#${idx.rank}</td>
+                  <td class="num-col num">${fmtRankDelta(idx.rank1WDelta)}</td>
+                  <td class="num-col num">${fmtRankDelta(idx.rank1MDelta)}</td>
+                  <td class="num-col num ${idx.alpha1W == null ? 'muted' : idx.alpha1W >= 0 ? 'up' : 'down'}">${fmtSigned(idx.alpha1W, 1, '%')}</td>
+                  <td class="num-col num ${idx.alpha1M == null ? 'muted' : idx.alpha1M >= 0 ? 'up' : 'down'}">${fmtSigned(idx.alpha1M, 1, '%')}</td>
+                  <td><span class="pill">${esc(idx.quadrant)}</span></td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        `;
+      }
+    }
   }
 
   function renderRsLeaders() {
@@ -1441,8 +1535,63 @@
     });
   }
 
+  function renderPresetTabs() {
+    const wrap = document.getElementById('preset-tabs');
+    if (!wrap) return;
+    const builtIns = Object.entries(PRESETS).map(([key, p]) => {
+      const isAct = state.screener.preset === key;
+      return `<button type="button" class="preset-tab ${isAct ? 'active' : ''}" data-preset="${esc(key)}" role="tab" aria-selected="${isAct ? 'true' : 'false'}">${esc(p.label)}</button>`;
+    });
+    const customTabs = state.customPresets.map((cp) => {
+      const isAct = state.screener.preset === cp.id;
+      return `
+        <button type="button" class="preset-tab preset-tab-custom ${isAct ? 'active' : ''}" data-preset="${esc(cp.id)}" role="tab" aria-selected="${isAct ? 'true' : 'false'}">
+          <span>${esc(cp.label)}</span>
+          <span class="preset-del-btn" data-delete-preset="${esc(cp.id)}" title="Delete preset" aria-label="Delete ${esc(cp.label)}">×</span>
+        </button>
+      `;
+    });
+    wrap.innerHTML = builtIns.concat(customTabs).join('');
+  }
+
+  function saveCurrentAsCustomPreset() {
+    const name = window.prompt('Name this screener preset (e.g. "Mid-Cap VCP Leaders"):');
+    const trimmed = String(name || '').trim().slice(0, 32);
+    if (!trimmed) return;
+    const sc = state.screener;
+    const id = `custom_${Date.now()}`;
+    state.customPresets.push({
+      id,
+      label: trimmed,
+      rsMin: sc.rsMin,
+      dist52Max: sc.dist52Max,
+      volMin: sc.volMin,
+      aboveSma: sc.aboveSma,
+      above200Only: sc.above200Only,
+      mcapMin: sc.mcapMin,
+      mcapMax: sc.mcapMax,
+      caps: Array.from(sc.caps),
+      sectors: Array.from(sc.sectors)
+    });
+    saveCustomPresets();
+    sc.preset = id;
+    renderPresetTabs();
+    showToast(`Saved custom preset "${trimmed}"`);
+  }
+
+  function deleteCustomPreset(id) {
+    state.customPresets = state.customPresets.filter((p) => p.id !== id);
+    saveCustomPresets();
+    if (state.screener.preset === id) {
+      applyPreset('leaders');
+    } else {
+      renderPresetTabs();
+    }
+    showToast('Deleted custom preset');
+  }
+
   function applyPreset(presetKey) {
-    const p = PRESETS[presetKey];
+    const p = PRESETS[presetKey] || state.customPresets.find((cp) => cp.id === presetKey);
     if (!p) return;
     const sc = state.screener;
     sc.preset = presetKey;
@@ -1451,18 +1600,13 @@
     sc.volMin = p.volMin;
     sc.aboveSma = Boolean(p.aboveSma);
     sc.above200Only = Boolean(p.above200Only);
-    sc.mcapMin = p.mcapMin;
-    sc.mcapMax = p.mcapMax;
-    sc.caps = new Set(p.caps);
-    sc.sectors = new Set(p.sectors);
+    sc.mcapMin = p.mcapMin ?? null;
+    sc.mcapMax = p.mcapMax ?? null;
+    sc.caps = new Set(Array.isArray(p.caps) && p.caps.length ? p.caps : ALL_CAPS);
+    sc.sectors = new Set(Array.isArray(p.sectors) ? p.sectors : []);
     sc.page = 1;
 
-    document.querySelectorAll('#preset-tabs .preset-tab').forEach((tab) => {
-      const isAct = tab.dataset.preset === presetKey;
-      tab.classList.toggle('active', isAct);
-      tab.setAttribute('aria-selected', isAct ? 'true' : 'false');
-    });
-
+    renderPresetTabs();
     syncFilterDrawerInputs();
     renderScreener();
   }
@@ -1590,6 +1734,8 @@
     });
 
     const pinnedSet = new Set(state.watchlist);
+    const compareSet = new Set(state.compareList);
+    updateCompareBadge();
 
     if (slice.length === 0) {
       const emptyHtml = `
@@ -1609,12 +1755,16 @@
       const cls = q.chgPct > 0 ? 'up' : q.chgPct < 0 ? 'down' : 'muted';
       const hasFlag = Array.isArray(s.dataFlags) && s.dataFlags.length > 0;
       const isPinned = pinnedSet.has(s.symbol);
+      const isCompared = compareSet.has(s.symbol);
       return `
         <tr data-open-stock="${esc(s.symbol)}">
           <td>
-            <div style="display:flex;align-items:center;gap:8px;">
+            <div style="display:flex;align-items:center;gap:6px;">
               <button type="button" class="watch-action-btn ${isPinned ? 'pinned' : ''}" data-toggle-watch="${esc(s.symbol)}" title="${isPinned ? 'Pinned in watchlist' : 'Add to watchlist'}" aria-label="Toggle watchlist for ${esc(s.symbol)}">
                 ${iconSvg('star', 'ic-sm')}
+              </button>
+              <button type="button" class="watch-action-btn ${isCompared ? 'pinned' : ''}" data-toggle-compare="${esc(s.symbol)}" title="${isCompared ? 'Selected for comparison' : 'Add to Compare (2–4 stocks)'}" aria-label="Compare ${esc(s.symbol)}">
+                ${iconSvg('bar-chart-2', 'ic-sm')}
               </button>
               <div style="min-width:0;">
                 <div class="stock-link">
@@ -2072,6 +2222,12 @@
     list.innerHTML = state.notes.map((n, idx) => {
       const s = state.stockBySymbol.get(n.symbol);
       const q = s ? getDisplayQuote(s.yahooSymbol, s.price, s.chgPct) : null;
+      const hasLevels = n.entry != null || n.target != null || n.stop != null;
+      let rrText = '';
+      if (n.entry > 0 && n.target > 0 && n.stop > 0 && n.entry > n.stop) {
+        const rr = (n.target - n.entry) / (n.entry - n.stop);
+        if (Number.isFinite(rr) && rr > 0) rrText = `R:R ${rr.toFixed(1)}x`;
+      }
       return `
         <article class="card">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">
@@ -2084,24 +2240,51 @@
               ${iconSvg('trash-2', 'ic-sm')}
             </button>
           </div>
+          ${hasLevels ? `
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:8px;" class="num">
+              ${n.entry != null ? `<span class="pill">Entry ₹${fmtNum(n.entry, 2)}</span>` : ''}
+              ${n.target != null ? `<span class="pill">Target ₹${fmtNum(n.target, 2)}</span>` : ''}
+              ${n.stop != null ? `<span class="pill">Stop ₹${fmtNum(n.stop, 2)}</span>` : ''}
+              ${rrText ? `<span class="pill">${esc(rrText)}</span>` : ''}
+            </div>
+          ` : ''}
           <p style="font-size:14px;white-space:pre-wrap;margin-bottom:8px;">${esc(n.body || n.thesis || '')}</p>
-          <div class="muted num" style="font-size:12px;">Updated ${esc(n.updatedAt ? fmtDateShort(n.updatedAt) : 'recently')}</div>
+          <div class="muted num" style="font-size:12px;">Updated ${esc(n.updatedAt ? fmtDateShort(n.updatedAt) : 'recently')}${hasLevels ? ' · Price levels plotted on chart' : ''}</div>
         </article>
       `;
     }).join('');
   }
 
-  function upsertNote(symbol, tag, body) {
+  function parseOptionalPrice(v) {
+    if (v === '' || v == null) return null;
+    const n = Number(v);
+    return Number.isFinite(n) && n > 0 ? Number(n.toFixed(2)) : null;
+  }
+
+  function upsertNote(symbol, tag, body, levels = null) {
     const sym = String(symbol || '').trim().toUpperCase();
-    if (!sym || !body.trim()) return;
+    if (!sym || (!body.trim() && !levels)) return;
     const now = new Date().toISOString();
     const existingIdx = state.notes.findIndex((n) => n.symbol === sym);
-    const entry = { symbol: sym, tag: tag || 'Watchlist', body: body.trim(), updatedAt: now };
+    const prev = existingIdx >= 0 ? state.notes[existingIdx] : null;
+    const entryVal = levels ? parseOptionalPrice(levels.entry) : (prev?.entry ?? null);
+    const targetVal = levels ? parseOptionalPrice(levels.target) : (prev?.target ?? null);
+    const stopVal = levels ? parseOptionalPrice(levels.stop) : (prev?.stop ?? null);
+    const entry = {
+      symbol: sym,
+      tag: tag || 'Watchlist',
+      body: String(body || '').trim(),
+      entry: entryVal,
+      target: targetVal,
+      stop: stopVal,
+      updatedAt: now
+    };
     if (existingIdx >= 0) state.notes[existingIdx] = entry;
     else state.notes.unshift(entry);
     saveNotesToStorage();
     renderNotesView();
-    showToast(`Saved note for ${sym}`);
+    if (state.activeStockSymbol === sym) drawStockChart();
+    showToast(`Saved note${entryVal || targetVal || stopVal ? ' & chart levels' : ''} for ${sym}`);
   }
 
   function exportNotesJson() {
@@ -2110,7 +2293,8 @@
       exportedAt,
       watchlist: state.watchlist,
       portfolio: state.portfolio,
-      notes: state.notes
+      notes: state.notes,
+      customPresets: state.customPresets
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
     const a = document.createElement('a');
@@ -2135,12 +2319,22 @@
               symbol: String(n.symbol).toUpperCase(),
               tag: n.tag || 'Watchlist',
               body: n.body || n.thesis || '',
+              entry: parseOptionalPrice(n.entry),
+              target: parseOptionalPrice(n.target),
+              stop: parseOptionalPrice(n.stop),
               updatedAt: n.updatedAt || new Date().toISOString()
             });
           }
         });
         state.notes = Array.from(map.values());
         saveNotesToStorage();
+        if (Array.isArray(data.customPresets) && data.customPresets.length) {
+          const pMap = new Map(state.customPresets.map((p) => [p.id, p]));
+          data.customPresets.forEach((p) => { if (p && p.id && p.label) pMap.set(p.id, p); });
+          state.customPresets = Array.from(pMap.values());
+          saveCustomPresets();
+          renderPresetTabs();
+        }
 
         let importedHoldings = 0;
         if (Array.isArray(data.portfolio)) {
@@ -2440,6 +2634,33 @@
     setEl('pf-kpi-day', fmtRupeeSigned(totals.totalDayPnl), `portfolio-kpi-val ${dayCls}`);
     setEl('pf-kpi-day-pct', fmtSigned(totals.totalDayPnlPct, 2, '%'), `portfolio-kpi-sub ${dayCls}`);
 
+    // Weighted Portfolio Beta & RS Risk Strip
+    let betaWeightedSum = 0;
+    let betaWeightTotal = 0;
+    let rsWeightedSum = 0;
+    let rsWeightTotal = 0;
+    for (const r of totals.rows) {
+      const sObj = state.stockBySymbol.get(r.symbol);
+      if (sObj?.beta1Y != null && r.current > 0) {
+        betaWeightedSum += sObj.beta1Y * r.current;
+        betaWeightTotal += r.current;
+      }
+      if (r.rs != null && r.current > 0) {
+        rsWeightedSum += r.rs * r.current;
+        rsWeightTotal += r.current;
+      }
+    }
+    if (betaWeightTotal > 0) {
+      const portBeta = betaWeightedSum / betaWeightTotal;
+      const portRs = rsWeightTotal > 0 ? Math.round(rsWeightedSum / rsWeightTotal) : null;
+      setEl('pf-kpi-beta', portBeta.toFixed(2));
+      const profile = portBeta >= 1.15 ? 'Higher beta' : portBeta <= 0.85 ? 'Defensive' : 'Market-like';
+      setEl('pf-kpi-risk-meta', `${profile}${portRs != null ? ` · Wt RS ${portRs}` : ''}`);
+    } else {
+      setEl('pf-kpi-beta', '—');
+      setEl('pf-kpi-risk-meta', 'Add holdings to compute');
+    }
+
     // Sort holdings
     const sortBy = state.portfolioUi.sortBy;
     const dir = state.portfolioUi.sortDir === 'asc' ? 1 : -1;
@@ -2452,17 +2673,32 @@
       th.classList.toggle('sorted', th.dataset.pfSort === sortBy);
     });
 
-    // Sector allocation breakdown
+    // Sector & Market-Cap allocation breakdown
     if (allocCard) {
       if (sorted.length > 0 && totals.totalCurrent > 0) {
         const secMap = new Map();
+        const capMap = new Map();
         sorted.forEach((r) => {
           secMap.set(r.sector, (secMap.get(r.sector) || 0) + r.current);
+          const capTier = state.stockBySymbol.get(r.symbol)?.cap || 'Other';
+          capMap.set(capTier, (capMap.get(capTier) || 0) + r.current);
         });
         const secList = Array.from(secMap.entries())
           .map(([sector, val]) => ({ sector, pct: (val / totals.totalCurrent) * 100 }))
           .sort((a, b) => b.pct - a.pct);
+        const capOrder = ['Large-Cap', 'Mid-Cap', 'Small-Cap', 'Micro-Cap', 'Other'];
+        const capList = Array.from(capMap.entries())
+          .map(([cap, val]) => ({ cap, pct: (val / totals.totalCurrent) * 100 }))
+          .sort((a, b) => capOrder.indexOf(a.cap) - capOrder.indexOf(b.cap));
         const opacities = [1, 0.78, 0.58, 0.42, 0.28, 0.18];
+
+        const topSec = secList[0];
+        const secNote = document.getElementById('portfolio-sector-note');
+        if (secNote) {
+          secNote.textContent = topSec && topSec.pct >= 35
+            ? `Concentration: ${topSec.sector} is ${topSec.pct.toFixed(1)}% of portfolio`
+            : 'Weighted by current market value';
+        }
 
         document.getElementById('portfolio-alloc-bar').innerHTML = secList.map((s, i) =>
           `<div style="width:${s.pct.toFixed(1)}%;background:var(--accent);opacity:${opacities[i % opacities.length]};" data-tip="${esc(s.sector)}: ${s.pct.toFixed(1)}%"></div>`
@@ -2470,11 +2706,24 @@
         document.getElementById('portfolio-alloc-legend').innerHTML = secList.slice(0, 6).map((s, i) =>
           `<span><span class="alloc-dot" style="background:var(--accent);opacity:${opacities[i % opacities.length]};"></span>${esc(s.sector)} <strong>${s.pct.toFixed(1)}%</strong></span>`
         ).join('');
+
+        const capBar = document.getElementById('portfolio-cap-bar');
+        const capLeg = document.getElementById('portfolio-cap-legend');
+        if (capBar && capLeg) {
+          capBar.innerHTML = capList.map((c, i) =>
+            `<div style="width:${c.pct.toFixed(1)}%;background:var(--accent);opacity:${opacities[i % opacities.length]};" data-tip="${esc(c.cap)}: ${c.pct.toFixed(1)}%"></div>`
+          ).join('');
+          capLeg.innerHTML = capList.map((c, i) =>
+            `<span><span class="alloc-dot" style="background:var(--accent);opacity:${opacities[i % opacities.length]};"></span>${esc(c.cap)} <strong>${c.pct.toFixed(1)}%</strong></span>`
+          ).join('');
+        }
         allocCard.style.display = 'block';
       } else {
         allocCard.style.display = 'none';
       }
     }
+
+    renderPositionSizer();
 
     if (sorted.length === 0) {
       const emptyHtml = `
@@ -2588,7 +2837,310 @@
   }
 
   /* ==========================================================================
-     11. WIDE SLIDE-OVER STOCK PANEL + HIGH-DPI MOVING AVERAGE CANVAS CHART
+     10B. POSITION-SIZE & RISK CALCULATOR + COMPARE STOCKS MODAL (2–4)
+     ========================================================================== */
+  function renderPositionSizer(autoFillFromSymbol = false) {
+    const outEl = document.getElementById('sizer-output');
+    if (!outEl) return;
+
+    const symIn = document.getElementById('sizer-symbol');
+    const capIn = document.getElementById('sizer-capital');
+    const riskIn = document.getElementById('sizer-risk-pct');
+    const entryIn = document.getElementById('sizer-entry');
+    const stopIn = document.getElementById('sizer-stop');
+
+    const sym = String(symIn?.value || '').trim().toUpperCase();
+    const matchedStock = sym ? state.stockBySymbol.get(sym) : null;
+    if (autoFillFromSymbol && matchedStock && entryIn && stopIn) {
+      const q = getDisplayQuote(matchedStock.yahooSymbol, matchedStock.price, matchedStock.chgPct);
+      const ltp = Number(q.price);
+      if (Number.isFinite(ltp) && ltp > 0) {
+        entryIn.value = ltp.toFixed(2);
+        const dailyVolPct = matchedStock.sd1Y ? (matchedStock.sd1Y / Math.sqrt(252)) : 2.2;
+        const stopPct = Math.min(8, Math.max(3, dailyVolPct * 2));
+        stopIn.value = (ltp * (1 - stopPct / 100)).toFixed(2);
+      }
+    }
+
+    const capital = Number(capIn?.value);
+    const riskPct = Number(riskIn?.value);
+    const entry = Number(entryIn?.value);
+    const stop = Number(stopIn?.value);
+
+    if (!Number.isFinite(capital) || capital <= 0 || !Number.isFinite(riskPct) || riskPct <= 0) {
+      outEl.innerHTML = `<div class="muted" style="grid-column:1/-1;font-size:12px;">Enter account capital and max risk % to size a position.</div>`;
+      return;
+    }
+
+    const maxRiskRs = capital * (riskPct / 100);
+    if (!Number.isFinite(entry) || entry <= 0 || !Number.isFinite(stop) || stop <= 0 || Math.abs(entry - stop) < 0.001) {
+      outEl.innerHTML = `
+        <div class="sizer-stat">
+          <div class="muted" style="font-size:12px;">Max risk budget (${riskPct.toFixed(1)}%)</div>
+          <div style="font-weight:600;font-size:16px;">${fmtPrice(maxRiskRs)}</div>
+        </div>
+        <div class="sizer-stat" style="grid-column:span 2;">
+          <div class="muted" style="font-size:12px;">Next step</div>
+          <div class="muted" style="font-size:12px;">Enter an entry &amp; stop price (or type an NSE symbol above to auto-fill LTP &amp; volatility stop).</div>
+        </div>
+      `;
+      return;
+    }
+
+    const isShort = stop > entry;
+    const riskPerShare = Math.abs(entry - stop);
+    const stopDistPct = (riskPerShare / entry) * 100;
+    const rawShares = Math.floor(maxRiskRs / riskPerShare);
+    const maxAffordableShares = Math.floor(capital / entry);
+    const capped = rawShares > maxAffordableShares;
+    const shares = Math.max(0, rawShares);
+    const posVal = shares * entry;
+    const posPct = (posVal / capital) * 100;
+    const target2R = isShort ? entry - 2 * riskPerShare : entry + 2 * riskPerShare;
+    const target3R = isShort ? entry - 3 * riskPerShare : entry + 3 * riskPerShare;
+
+    outEl.innerHTML = `
+      <div class="sizer-stat">
+        <div class="muted" style="font-size:12px;">Suggested shares${isShort ? ' (Short)' : ''}</div>
+        <div style="font-weight:600;font-size:16px;">${shares.toLocaleString('en-IN')}</div>
+        <div class="muted" style="font-size:12px;">${capped ? `<span class="pill pill-warn" style="margin-top:2px;">Cap at ${maxAffordableShares.toLocaleString('en-IN')}</span>` : `${posPct.toFixed(1)}% of capital`}</div>
+      </div>
+      <div class="sizer-stat">
+        <div class="muted" style="font-size:12px;">Position value</div>
+        <div style="font-weight:600;font-size:16px;">${fmtPrice(posVal)}</div>
+        <div class="muted" style="font-size:12px;">@ ${fmtPrice(entry)}</div>
+      </div>
+      <div class="sizer-stat">
+        <div class="muted" style="font-size:12px;">Max risk (${riskPct.toFixed(1)}%)</div>
+        <div style="font-weight:600;font-size:16px;">${fmtPrice(shares * riskPerShare)}</div>
+        <div class="muted" style="font-size:12px;">Budget ${fmtPrice(maxRiskRs)}</div>
+      </div>
+      <div class="sizer-stat">
+        <div class="muted" style="font-size:12px;">Risk / share</div>
+        <div style="font-weight:600;font-size:16px;">₹${fmtNum(riskPerShare, 2)}</div>
+        <div class="muted" style="font-size:12px;">${stopDistPct.toFixed(2)}% stop width</div>
+      </div>
+      <div class="sizer-stat">
+        <div class="muted" style="font-size:12px;">2R target</div>
+        <div style="font-weight:600;font-size:16px;">${fmtPrice(target2R)}</div>
+        <div class="up" style="font-size:12px;">+${(stopDistPct * 2).toFixed(1)}%</div>
+      </div>
+      <div class="sizer-stat">
+        <div class="muted" style="font-size:12px;">3R target</div>
+        <div style="font-weight:600;font-size:16px;">${fmtPrice(target3R)}</div>
+        <div class="up" style="font-size:12px;">+${(stopDistPct * 3).toFixed(1)}%</div>
+      </div>
+    `;
+  }
+
+  function updateCompareBadge() {
+    const badge = document.getElementById('compare-count-badge');
+    const btn = document.getElementById('btn-open-compare');
+    const count = state.compareList.length;
+    if (badge) badge.textContent = String(count);
+    if (btn) btn.classList.toggle('btn-primary', count >= 2);
+  }
+
+  function toggleCompareSymbol(symbol, ev) {
+    if (ev) ev.stopPropagation();
+    const sym = String(symbol || '').trim().toUpperCase();
+    if (!sym) return;
+    const idx = state.compareList.indexOf(sym);
+    if (idx >= 0) {
+      state.compareList.splice(idx, 1);
+      showToast(`Removed ${sym} from compare`);
+    } else {
+      if (state.compareList.length >= 4) {
+        showToast('Compare holds up to 4 stocks — remove one first');
+        return;
+      }
+      state.compareList.push(sym);
+      showToast(`Added ${sym} to compare (${state.compareList.length}/4)`);
+    }
+    saveCompareList();
+    updateCompareBadge();
+    if (state.view === 'screener') renderScreener();
+    if (state.activeStockSymbol === sym) updateStockPanelHeaderPrice();
+    if (document.getElementById('modal-compare')?.classList.contains('open')) {
+      renderCompareModal();
+    }
+  }
+
+  function openCompareModal() {
+    renderCompareModal();
+    document.getElementById('modal-compare')?.classList.add('open');
+  }
+
+  function closeCompareModal() {
+    document.getElementById('modal-compare')?.classList.remove('open');
+  }
+
+  function formatCompareGrowthCell(pct, isVerify, verifyReason) {
+    if (isVerify) {
+      return `<span class="pill pill-warn" data-tip="${esc(verifyReason || 'Growth suppressed — verify figure against exchange filing')}">n/a, verify</span>`;
+    }
+    if (pct == null || Number.isNaN(Number(pct))) return `<span class="muted">—</span>`;
+    const cls = Number(pct) >= 0 ? 'up' : 'down';
+    return `<span class="${cls}">${fmtSigned(Number(pct), 1, '%')}</span>`;
+  }
+
+  function renderCompareModal() {
+    const body = document.getElementById('compare-modal-body');
+    if (!body) return;
+
+    const selected = state.compareList
+      .map((sym) => state.stockBySymbol.get(sym))
+      .filter(Boolean);
+
+    const chipsHtml = `
+      <div class="compare-chips-bar">
+        ${state.compareList.map((sym) => `
+          <span class="compare-chip">
+            <span>${esc(sym)}</span>
+            <button type="button" class="preset-del-btn" data-toggle-compare="${esc(sym)}" aria-label="Remove ${esc(sym)}">×</button>
+          </span>
+        `).join('')}
+        ${state.compareList.length < 4 ? `
+          <div style="display:inline-flex;align-items:center;gap:6px;margin-left:auto;">
+            <input type="text" id="compare-add-input" class="input-ctrl" list="compare-stock-datalist" placeholder="Add symbol (e.g. RELIANCE)" style="width:190px;height:32px;font-size:12px;" autocomplete="off">
+            <datalist id="compare-stock-datalist">
+              ${state.stocks.slice(0, 200).map((s) => `<option value="${esc(s.symbol)}">${esc(s.name || s.symbol)}</option>`).join('')}
+            </datalist>
+            <button type="button" class="btn btn-sm" id="btn-compare-add">Add</button>
+          </div>
+        ` : `<span class="muted" style="font-size:12px;margin-left:auto;">Maximum 4 stocks selected</span>`}
+      </div>
+    `;
+
+    if (selected.length < 2) {
+      const suggestions = ['RELIANCE', 'TCS', 'HDFCBANK', 'INFY'].filter((sym) => state.stockBySymbol.has(sym) && !state.compareList.includes(sym));
+      body.innerHTML = `
+        ${chipsHtml}
+        <div class="card" style="text-align:center;padding:24px;">
+          <div style="font-weight:600;margin-bottom:6px;">Select at least 2 stocks to compare side-by-side</div>
+          <div class="muted" style="font-size:12px;margin-bottom:14px;">Use the Compare icon in the Screener table, inside any Stock Drawer, or add symbols above.</div>
+          ${suggestions.length ? `
+            <div style="display:flex;justify-content:center;gap:8px;flex-wrap:wrap;">
+              ${suggestions.map((sym) => `<button type="button" class="btn btn-sm" data-toggle-compare="${esc(sym)}">+ ${esc(sym)}</button>`).join('')}
+            </div>
+          ` : ''}
+        </div>
+      `;
+      return;
+    }
+
+    const rows = [
+      {
+        label: 'Price & 1D move',
+        render: (s) => {
+          const q = getDisplayQuote(s.yahooSymbol, s.price, s.chgPct);
+          const cls = (q.chgPct ?? 0) >= 0 ? 'up' : 'down';
+          return `<div style="font-weight:600;">${fmtPrice(q.price)}</div><div class="${cls}" style="font-size:12px;">${fmtSigned(q.chgPct, 2, '%')}</div>`;
+        }
+      },
+      { label: 'Market cap', render: (s) => `${fmtCr(s.marketCapCr)} <span class="muted" style="font-size:12px;">${esc(s.cap || '')}</span>` },
+      { label: 'Sector', render: (s) => `<span style="white-space:normal;">${esc(s.sector || '—')}</span>` },
+      {
+        label: 'RS rank',
+        render: (s) => s.rs != null
+          ? `<div style="display:inline-flex;align-items:center;gap:6px;justify-content:flex-end;"><div class="rs-bar-bg" style="width:48px;"><div class="rs-bar-fill" style="width:${s.rs}%;"></div></div><strong>${s.rs}</strong></div>`
+          : '—'
+      },
+      {
+        label: '3M alpha',
+        render: (s) => s.alpha3M != null
+          ? `<span class="${s.alpha3M >= 0 ? 'up' : 'down'}">${fmtSigned(s.alpha3M, 1, '%')}</span>`
+          : '<span class="muted">—</span>'
+      },
+      { label: 'RSI 14', render: (s) => s.rsi14 != null ? s.rsi14.toFixed(1) : '—' },
+      { label: 'From 52W high', render: (s) => s.dist52Pct != null ? `-${s.dist52Pct.toFixed(1)}%` : '—' },
+      { label: '1Y volatility (SD)', render: (s) => s.sd1Y != null ? `${Number(s.sd1Y).toFixed(1)}%` : '—' },
+      { label: '1Y beta', render: (s) => s.beta1Y != null ? Number(s.beta1Y).toFixed(2) : '—' },
+      { label: 'Volume ratio', render: (s) => s.volRatio != null ? `${Number(s.volRatio).toFixed(2)}x` : '—' },
+      {
+        label: 'Latest Qtr Revenue YoY',
+        render: (s) => {
+          const r = state.resultBySymbol.get(s.symbol);
+          if (!r) return '<span class="muted">—</span>';
+          return `<div>${esc(r.revDisplay || fmtCr(r.revCr))}</div><div>${formatCompareGrowthCell(r.revYoyPct, r.revYoyVerify, r.revYoyVerifyReason)}</div>`;
+        }
+      },
+      {
+        label: 'Latest Qtr PAT YoY',
+        render: (s) => {
+          const r = state.resultBySymbol.get(s.symbol);
+          if (!r) return '<span class="muted">—</span>';
+          return `<div>${esc(r.patDisplay || fmtCr(r.patCr))}</div><div>${formatCompareGrowthCell(r.patYoyPct, r.patYoyVerify, r.patYoyVerifyReason)}</div>`;
+        }
+      },
+      {
+        label: 'Operating margin (OPM)',
+        render: (s) => {
+          const r = state.resultBySymbol.get(s.symbol);
+          return r?.opMarginPct != null ? `${Number(r.opMarginPct).toFixed(1)}%` : '<span class="muted">—</span>';
+        }
+      },
+      {
+        label: 'Promoter holding',
+        render: (s) => {
+          const sh = state.resultBySymbol.get(s.symbol)?.shareholding;
+          if (!sh || sh.latestPromoterPct == null) return '<span class="muted">—</span>';
+          const d = sh.promoterDelta4Q;
+          const dHtml = d != null && Math.abs(d) >= 0.05
+            ? `<div class="${d > 0 ? 'up' : 'down'}" style="font-size:12px;">${fmtSigned(d, 2, '%')} (4Q)</div>`
+            : `<div class="muted" style="font-size:12px;">${esc(sh.latestPeriod || '')}</div>`;
+          return `<div>${Number(sh.latestPromoterPct).toFixed(2)}%</div>${dHtml}`;
+        }
+      },
+      {
+        label: 'Promoter pledge',
+        render: (s) => {
+          const sh = state.resultBySymbol.get(s.symbol)?.shareholding;
+          if (!sh || sh.latestPledgePct == null) return '<span class="muted">—</span>';
+          const p = Number(sh.latestPledgePct);
+          return p > 0
+            ? `<span class="pill pill-warn">${p.toFixed(2)}% pledged</span>`
+            : `<span>0.00%</span>`;
+        }
+      },
+      {
+        label: 'Dividend yield',
+        render: (s) => {
+          const dy = state.resultBySymbol.get(s.symbol)?.corporateActions?.dividendYieldPct;
+          return dy != null ? `${Number(dy).toFixed(2)}%` : '<span class="muted">—</span>';
+        }
+      }
+    ];
+
+    body.innerHTML = `
+      ${chipsHtml}
+      <div class="compare-table-wrap">
+        <table class="compact-data-table num">
+          <thead>
+            <tr>
+              <th>Metric</th>
+              ${selected.map((s) => `
+                <th class="num-col">
+                  <button type="button" class="stock-link" data-compare-open="${esc(s.symbol)}" style="margin-left:auto;">${esc(s.symbol)}</button>
+                </th>
+              `).join('')}
+            </tr>
+          </thead>
+          <tbody>
+            ${rows.map((row) => `
+              <tr>
+                <td style="font-weight:500;color:var(--text-muted);">${esc(row.label)}</td>
+                ${selected.map((s) => `<td class="num-col">${row.render(s)}</td>`).join('')}
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      </div>
+    `;
+  }
+
+  /* ==========================================================================
+     11. WIDE SLIDE-OVER STOCK PANEL + HIGH-DPI TECHNICAL CANVAS CHART
      ========================================================================== */
   async function openStockPanel(symbol, updateHash = true) {
     const sym = String(symbol || '').trim().toUpperCase();
@@ -2609,23 +3161,37 @@
     const compact = state.stockBySymbol.get(sym) || { symbol: sym, name: sym };
     renderStockPanelShell(compact);
 
-    // Fetch full quant detail & daily history in parallel
+    // Fetch full quant detail, daily history (3Y), and Nifty 50 benchmark bars (cached once) in parallel
     const safe = sanitizeSym(sym);
-    const [detailRes, histRes] = await Promise.allSettled([
+    const [detailRes, histRes, niftyRes] = await Promise.allSettled([
       state.detailCache.has(sym)
         ? Promise.resolve(state.detailCache.get(sym))
         : fetchJson(`data/stocks/${safe}.json`).then((d) => { state.detailCache.set(sym, d); return d; }),
       state.historyCache.has(sym)
         ? Promise.resolve(state.historyCache.get(sym))
-        : fetchJson(`data/history/${safe}.json`).then((h) => { state.historyCache.set(sym, h); return h; })
+        : fetchJson(`data/history/${safe}.json`).then((h) => { state.historyCache.set(sym, h); return h; }),
+      state.niftyBars
+        ? Promise.resolve(state.niftyBars)
+        : fetchJson('data/history/_NIFTY50.json').then((n) => {
+            const arr = Array.isArray(n?.bars) ? n.bars : [];
+            state.niftyBars = arr;
+            return arr;
+          })
     ]);
 
     if (state.activeStockSymbol !== sym) return; // User switched stock mid-fetch
 
     const detail = detailRes.status === 'fulfilled' ? detailRes.value : compact;
     const hist = histRes.status === 'fulfilled' ? histRes.value : null;
+    if (niftyRes.status === 'fulfilled' && Array.isArray(niftyRes.value)) {
+      state.niftyBars = niftyRes.value;
+    }
     state.chartState.bars = Array.isArray(hist?.bars) ? hist.bars : (Array.isArray(hist?.candles) ? hist.candles : []);
     state.chartState.hoverIdx = null;
+    state.chartState.dragStartIdx = null;
+    state.chartState.dragEndIdx = null;
+    state.chartState.isDragging = false;
+    state.chartState.rsNewHigh = false;
 
     renderStockPanelContent(detail, compact);
     drawStockChart();
@@ -2662,6 +3228,12 @@
       pinBtn.classList.toggle('btn-primary', pinned);
       pinBtn.innerHTML = `${iconSvg(pinned ? 'check' : 'plus', 'ic-sm')}<span>${pinned ? 'In watchlist' : 'Watchlist'}</span>`;
     }
+    const cmpBtn = head.querySelector('[data-toggle-compare]');
+    if (cmpBtn) {
+      const compared = state.compareList.includes(compact.symbol);
+      cmpBtn.classList.toggle('btn-primary', compared);
+      cmpBtn.innerHTML = `${iconSvg('bar-chart-2', 'ic-sm')}<span>${compared ? 'Comparing' : 'Compare'}</span>`;
+    }
     // Live-update Your Position PnL card if held
     const posBox = document.getElementById('panel-position-card');
     const holding = getHolding(compact.symbol);
@@ -2691,6 +3263,7 @@
     const q = getDisplayQuote(compact.yahooSymbol, compact.price, compact.chgPct);
     const cls = (q.chgPct ?? 0) > 0 ? 'up' : (q.chgPct ?? 0) < 0 ? 'down' : 'muted';
     const pinned = state.watchlist.includes(compact.symbol);
+    const compared = state.compareList.includes(compact.symbol);
 
     head.innerHTML = `
       <div style="min-width:0;flex:1;">
@@ -2705,7 +3278,11 @@
           <span class="num ${cls}" style="font-weight:600;" data-panel-chg>${fmtSigned(q.chgPct, 2, '%')}</span>
         </div>
       </div>
-      <div style="display:flex;align-items:center;gap:8px;">
+      <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+        <button type="button" class="btn btn-sm ${compared ? 'btn-primary' : ''}" data-toggle-compare="${esc(compact.symbol)}">
+          ${iconSvg('bar-chart-2', 'ic-sm')}
+          <span>${compared ? 'Comparing' : 'Compare'}</span>
+        </button>
         <button type="button" class="btn btn-sm ${pinned ? 'btn-primary' : ''}" data-toggle-watch="${esc(compact.symbol)}">
           ${iconSvg(pinned ? 'check' : 'plus', 'ic-sm')}
           <span>${pinned ? 'In watchlist' : 'Watchlist'}</span>
@@ -2720,6 +3297,281 @@
       <div class="skel skel-line" style="height:28px;"></div>
       <div class="skel skel-block" style="height:260px;"></div>
       <div class="skel skel-block" style="height:120px;"></div>
+    `;
+  }
+
+  function buildInlineSparklineSvg(values) {
+    const valid = values.map((v, i) => ({ v: Number(v), i })).filter((d) => Number.isFinite(d.v));
+    if (valid.length < 2) return `<div class="muted" style="font-size:12px;height:36px;display:flex;align-items:center;">Insufficient history</div>`;
+    const w = 160;
+    const h = 36;
+    const padX = 4;
+    const padY = 5;
+    const minV = Math.min(...valid.map((d) => d.v));
+    const maxV = Math.max(...valid.map((d) => d.v));
+    const span = Math.max(0.0001, maxV - minV);
+    const pts = valid.map((d, idx) => {
+      const x = padX + (idx / Math.max(1, valid.length - 1)) * (w - padX * 2);
+      const y = padY + (1 - (d.v - minV) / span) * (h - padY * 2);
+      return [x, y];
+    });
+    const polyPoints = pts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
+    const last = pts[pts.length - 1];
+    const zeroLine = minV < 0 && maxV > 0
+      ? `<line x1="${padX}" x2="${w - padX}" y1="${(padY + (1 - (0 - minV) / span) * (h - padY * 2)).toFixed(1)}" y2="${(padY + (1 - (0 - minV) / span) * (h - padY * 2)).toFixed(1)}" stroke="var(--border)" stroke-width="1" stroke-dasharray="2,2" />`
+      : '';
+    return `
+      <svg class="spark-svg" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true">
+        ${zeroLine}
+        <polyline fill="none" stroke="var(--accent)" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" points="${polyPoints}" />
+        <circle cx="${last[0].toFixed(1)}" cy="${last[1].toFixed(1)}" r="2.75" fill="var(--accent)" />
+      </svg>
+    `;
+  }
+
+  function renderQuarterlyTrendCard(linkedResult) {
+    const trend = Array.isArray(linkedResult?.quarterlyTrend) ? linkedResult.quarterlyTrend : [];
+    if (trend.length < 2) return '';
+
+    const chrono = [...trend].slice(-8);
+    const latest = chrono[chrono.length - 1];
+    const earliest = chrono[0];
+    const fmtQtr = (iso) => {
+      if (!iso) return '—';
+      const d = new Date(iso);
+      if (Number.isNaN(d.getTime())) return iso;
+      return d.toLocaleDateString('en-IN', { month: 'short', year: '2-digit' });
+    };
+
+    const revVals = chrono.map((q) => q.revCr);
+    const opmVals = chrono.map((q) => q.opmPct);
+    const patVals = chrono.map((q) => q.patCr);
+    const descRows = [...chrono].reverse();
+
+    return `
+      <div class="card">
+        <div style="display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+          <div>
+            <h3 class="card-title">${chrono.length}-quarter trend</h3>
+            <div class="muted" style="font-size:12px;">${esc(fmtQtr(earliest.periodEnd))} to ${esc(fmtQtr(latest.periodEnd))} · ${esc(linkedResult.basis || 'Reported')} · ₹ crore</div>
+          </div>
+          <span class="pill">${chrono.length} quarters</span>
+        </div>
+
+        <div class="spark-grid-3 num">
+          <div class="spark-tile">
+            <div class="spark-tile-head">
+              <span class="muted">Revenue</span>
+              <strong>${fmtCr(latest.revCr)}</strong>
+            </div>
+            ${buildInlineSparklineSvg(revVals)}
+          </div>
+          <div class="spark-tile">
+            <div class="spark-tile-head">
+              <span class="muted">OPM %</span>
+              <strong>${latest.opmPct != null ? `${Number(latest.opmPct).toFixed(1)}%` : '—'}</strong>
+            </div>
+            ${buildInlineSparklineSvg(opmVals)}
+          </div>
+          <div class="spark-tile">
+            <div class="spark-tile-head">
+              <span class="muted">Net profit</span>
+              <strong>${fmtCr(latest.patCr)}</strong>
+            </div>
+            ${buildInlineSparklineSvg(patVals)}
+          </div>
+        </div>
+
+        <div style="overflow-x:auto;">
+          <table class="compact-data-table num">
+            <thead>
+              <tr>
+                <th>Quarter</th>
+                <th class="num-col">Revenue (₹ Cr)</th>
+                <th class="num-col">OPM %</th>
+                <th class="num-col">Net profit (₹ Cr)</th>
+                <th class="num-col">EPS (₹)</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${descRows.map((q) => `
+                <tr>
+                  <td style="font-weight:500;">${esc(fmtQtr(q.periodEnd))}</td>
+                  <td class="num-col">${q.revCr != null ? Number(q.revCr).toLocaleString('en-IN') : '—'}</td>
+                  <td class="num-col">${q.opmPct != null ? `${Number(q.opmPct).toFixed(1)}%` : '—'}</td>
+                  <td class="num-col">${q.patCr != null ? Number(q.patCr).toLocaleString('en-IN') : '—'}</td>
+                  <td class="num-col">${q.eps != null ? `₹${fmtNum(q.eps, 2)}` : '—'}</td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    `;
+  }
+
+  function renderGovernanceCard(linkedResult) {
+    if (!linkedResult) return '';
+    const sh = linkedResult.shareholding;
+    const ca = linkedResult.corporateActions;
+    const df = linkedResult.dealsAndFilings;
+    const hasSh = sh && Array.isArray(sh.quarters) && sh.quarters.length > 0;
+    const divs = Array.isArray(ca?.dividends) ? ca.dividends : [];
+    const splits = Array.isArray(ca?.splitsBonuses) ? ca.splitsBonuses : [];
+    const deals = Array.isArray(df?.largeDeals) ? df.largeDeals : [];
+    const filings = Array.isArray(df?.filings) ? df.filings : [];
+
+    if (!hasSh && !divs.length && !splits.length && !deals.length && !filings.length && ca?.dividendYieldPct == null) {
+      return '';
+    }
+
+    const pledgeVal = sh?.latestPledgePct;
+    const hasPledge = pledgeVal != null && Number(pledgeVal) > 0;
+
+    return `
+      <div class="card">
+        <div style="display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+          <div>
+            <h3 class="card-title">Ownership &amp; governance signals</h3>
+            <div class="muted" style="font-size:12px;">${esc(sh?.source || 'NSE / BSE Shareholding & Filings')}${sh?.latestPeriod ? ` · Latest ${esc(sh.latestPeriod)}` : ''}</div>
+          </div>
+          ${hasPledge ? `<span class="pill pill-warn">${iconSvg('alert-triangle', 'ic-sm')}<span>Promoter pledge ${Number(pledgeVal).toFixed(2)}%</span></span>` : ''}
+        </div>
+
+        ${hasSh ? `
+          <div class="gov-kpi-strip num">
+            <div class="gov-kpi-box">
+              <div class="muted" style="font-size:12px;">Promoter</div>
+              <div style="font-weight:600;">${sh.latestPromoterPct != null ? `${Number(sh.latestPromoterPct).toFixed(2)}%` : '—'}</div>
+              ${sh.promoterDelta4Q != null ? `<div class="${sh.promoterDelta4Q >= 0 ? 'up' : 'down'}" style="font-size:12px;">${fmtSigned(sh.promoterDelta4Q, 2, '%')} (4Q)</div>` : ''}
+            </div>
+            <div class="gov-kpi-box">
+              <div class="muted" style="font-size:12px;">Promoter pledge</div>
+              <div style="font-weight:600;">${pledgeVal != null ? `${Number(pledgeVal).toFixed(2)}%` : '—'}</div>
+              <div class="muted" style="font-size:12px;">${hasPledge ? '<span class="warn">Monitor risk</span>' : 'Unencumbered'}</div>
+            </div>
+            <div class="gov-kpi-box">
+              <div class="muted" style="font-size:12px;">FII</div>
+              <div style="font-weight:600;">${sh.latestFiiPct != null ? `${Number(sh.latestFiiPct).toFixed(2)}%` : '—'}</div>
+              ${sh.fiiDelta4Q != null ? `<div class="${sh.fiiDelta4Q >= 0 ? 'up' : 'down'}" style="font-size:12px;">${fmtSigned(sh.fiiDelta4Q, 2, '%')} (4Q)</div>` : ''}
+            </div>
+            <div class="gov-kpi-box">
+              <div class="muted" style="font-size:12px;">DII</div>
+              <div style="font-weight:600;">${sh.latestDiiPct != null ? `${Number(sh.latestDiiPct).toFixed(2)}%` : '—'}</div>
+              ${sh.diiDelta4Q != null ? `<div class="${sh.diiDelta4Q >= 0 ? 'up' : 'down'}" style="font-size:12px;">${fmtSigned(sh.diiDelta4Q, 2, '%')} (4Q)</div>` : ''}
+            </div>
+            <div class="gov-kpi-box">
+              <div class="muted" style="font-size:12px;">Public</div>
+              <div style="font-weight:600;">${sh.latestPublicPct != null ? `${Number(sh.latestPublicPct).toFixed(2)}%` : '—'}</div>
+              ${ca?.dividendYieldPct != null ? `<div class="muted" style="font-size:12px;">Div yld ${Number(ca.dividendYieldPct).toFixed(2)}%</div>` : ''}
+            </div>
+          </div>
+
+          <div class="gov-subhead">4-quarter shareholding pattern (%)</div>
+          <div style="overflow-x:auto;">
+            <table class="compact-data-table num">
+              <thead>
+                <tr>
+                  <th>Quarter</th>
+                  <th class="num-col">Promoter</th>
+                  <th class="num-col">Pledge</th>
+                  <th class="num-col">FII</th>
+                  <th class="num-col">DII</th>
+                  <th class="num-col">Public</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${[...sh.quarters].reverse().map((q) => `
+                  <tr>
+                    <td style="font-weight:500;">${esc(q.period || fmtDateShort(q.periodEnd))}</td>
+                    <td class="num-col">${q.promoterPct != null ? `${Number(q.promoterPct).toFixed(2)}%` : '—'}</td>
+                    <td class="num-col">${q.pledgePct != null ? (Number(q.pledgePct) > 0 ? `<span class="warn" style="font-weight:600;">${Number(q.pledgePct).toFixed(2)}%</span>` : '0.00%') : '—'}</td>
+                    <td class="num-col">${q.fiiPct != null ? `${Number(q.fiiPct).toFixed(2)}%` : '—'}</td>
+                    <td class="num-col">${q.diiPct != null ? `${Number(q.diiPct).toFixed(2)}%` : '—'}</td>
+                    <td class="num-col">${q.publicPct != null ? `${Number(q.publicPct).toFixed(2)}%` : '—'}</td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        ` : ''}
+
+        ${(divs.length || splits.length) ? `
+          <div class="gov-subhead">Corporate actions (dividends, splits &amp; bonuses)${ca?.dividendYieldPct != null ? ` · Yield ${Number(ca.dividendYieldPct).toFixed(2)}%` : ''}</div>
+          <div style="overflow-x:auto;">
+            <table class="compact-data-table num">
+              <thead>
+                <tr>
+                  <th>Ex-Date</th>
+                  <th>Action</th>
+                  <th class="num-col">Amount / Detail</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${splits.map((sp) => `
+                  <tr>
+                    <td>${esc(sp.exDate || '—')}</td>
+                    <td><span class="pill">Split / Bonus</span></td>
+                    <td class="num-col">${esc(sp.purpose || '—')}</td>
+                  </tr>
+                `).join('')}
+                ${divs.slice(0, 4).map((d) => `
+                  <tr>
+                    <td>${esc(d.exDate || '—')}</td>
+                    <td>${esc(d.purpose || 'Dividend')}</td>
+                    <td class="num-col">${d.amount != null ? `₹${fmtNum(d.amount, 2)}` : '—'}</td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        ` : ''}
+
+        ${deals.length ? `
+          <div class="gov-subhead">Recent bulk / block / large deals</div>
+          <div style="overflow-x:auto;">
+            <table class="compact-data-table num">
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th>Exch</th>
+                  <th class="num-col">Quantity</th>
+                  <th class="num-col">Price (₹)</th>
+                  <th class="num-col">Value (₹ Cr)</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${deals.slice(0, 5).map((d) => `
+                  <tr>
+                    <td>${esc(d.date || '—')}${d.time ? ` <span class="muted">${esc(d.time)}</span>` : ''}</td>
+                    <td><span class="pill">${esc(d.exchange || 'NSE')}</span></td>
+                    <td class="num-col">${esc(String(d.qty || '—'))}</td>
+                    <td class="num-col">${d.price != null ? `₹${fmtNum(d.price, 2)}` : '—'}</td>
+                    <td class="num-col">${d.valueCr != null ? `₹${fmtNum(d.valueCr, 1)} Cr` : '—'}</td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        ` : ''}
+
+        ${filings.length ? `
+          <div class="gov-subhead">Exchange filings &amp; SAST / insider disclosures</div>
+          <div class="news-list">
+            ${filings.slice(0, 5).map((f) => `
+              <div class="news-item">
+                <div style="min-width:0;flex:1;">
+                  <span class="pill" style="margin-right:6px;">${esc(f.category || 'Filing')}</span>
+                  ${f.url
+                    ? `<a href="${esc(f.url)}" target="_blank" rel="noopener noreferrer">${esc(f.title || 'Exchange announcement')}</a>`
+                    : `<span>${esc(f.title || 'Exchange announcement')}</span>`}
+                </div>
+                <span class="num" style="white-space:nowrap;flex-shrink:0;">${esc(f.date || '')}</span>
+              </div>
+            `).join('')}
+          </div>
+        ` : ''}
+      </div>
     `;
   }
 
@@ -2774,6 +3626,9 @@
       ? `<span class="${detail.ret3M == null ? 'muted' : detail.ret3M >= 0 ? 'up' : 'down'}">${fmtSigned(detail.ret3M, 1, '%')}</span> / <span class="${detail.ret12M == null ? 'muted' : detail.ret12M >= 0 ? 'up' : 'down'}">${fmtSigned(detail.ret12M, 1, '%')}</span>`
       : '—';
 
+    const atrInfo = computeATR14(state.chartState.bars);
+    const adr20 = computeADR20(state.chartState.bars);
+
     const metrics = [
       { label: 'RS rank', val: rs != null ? `${rs} / 99` : '—', tip: 'Percentile rank across ~1,300 liquid NSE stocks using weighted 3/6/9/12M adjusted returns.' },
       { label: 'RSI 14', val: rsi != null ? rsi.toFixed(1) : '—', tip: '14-day Relative Strength Index (0–100) measuring recent momentum.' },
@@ -2781,6 +3636,8 @@
       { label: '52W high / low', val: detail.high52 && detail.low52 ? `₹${fmtNum(detail.high52, 0)} / ₹${fmtNum(detail.low52, 0)}` : '—', tip: 'Highest and lowest traded prices over the past 52 weeks.' },
       { label: '3M alpha', val: fmtSigned(alphaVal, 1, '%'), cls: alphaVal == null ? 'muted' : alphaVal >= 0 ? 'up' : 'down', tip: `3-month return relative to ${benchName}.` },
       { label: 'Volume ratio', val: (detail.volRatio ?? compact.volRatio) != null ? `${Number(detail.volRatio ?? compact.volRatio).toFixed(2)}x` : '—', tip: 'Latest session volume divided by 20-day average volume.' },
+      { label: 'ATR (14)', val: atrInfo ? `₹${fmtNum(atrInfo.atr, 1)} (${atrInfo.atrPct.toFixed(1)}%)` : '—', tip: '14-day Average True Range in ₹ and % of close — helpful for setting volatility-adjusted stop losses.' },
+      { label: 'ADR (20D)', val: adr20 != null ? `${adr20.toFixed(2)}%` : '—', tip: adr20 != null && adr20 < 2.5 ? '20-day Average Daily Range ((High-Low)/Low). Currently tight (< 2.5%), signaling volatility contraction (VCP).' : '20-day Average Daily Range ((High-Low)/Low) showing typical daily swing width.' },
       { label: '1Y volatility', val: (qRel.sdStock ?? compact.sd1Y) != null ? `${Number(qRel.sdStock ?? compact.sd1Y).toFixed(1)}%` : '—', tip: 'Annualized standard deviation of adjusted daily returns over 252 sessions.' },
       { label: `1Y beta vs ${benchName}`, val: (qRel.beta ?? compact.beta1Y) != null ? Number(qRel.beta ?? compact.beta1Y).toFixed(2) : '—', tip: `Sensitivity of stock returns relative to ${benchName}.` },
       { label: '3M / 12M return', html: retHtml, tip: 'Adjusted total price returns over 3 months and 12 months.' },
@@ -2880,7 +3737,7 @@
         </div>
       ` : ''}
 
-      <!-- Interactive Price Chart with Moving Averages -->
+      <!-- Interactive Technical Chart with Weekly View, Vol MA, RS Line & RSI Sub-Panes -->
       <div class="chart-card">
         <div class="chart-controls">
           <div class="chart-ma-legend">
@@ -2893,16 +3750,32 @@
             <button type="button" class="ma-toggle ${state.chartState.showSma200 ? 'active' : ''}" data-ma-toggle="sma200">
               <span class="ma-swatch ma-swatch-sma200"></span><span>SMA 200</span>
             </button>
+            <button type="button" class="ma-toggle ${state.chartState.showVolMa ? 'active' : ''}" data-ma-toggle="volMa" title="20-bar Volume Moving Average">
+              <span>Vol MA</span>
+            </button>
+            <button type="button" class="ma-toggle ${state.chartState.showLevels ? 'active' : ''}" data-ma-toggle="levels" title="52W High/Low &amp; Note Levels">
+              <span>52W</span>
+            </button>
+            <button type="button" class="ma-toggle ${state.chartState.showRsLine ? 'active' : ''}" data-ma-toggle="rsLine" title="Relative Strength vs Nifty 50">
+              <span>RS</span>
+            </button>
+            <button type="button" class="ma-toggle ${state.chartState.showRsiPane ? 'active' : ''}" data-ma-toggle="rsiPane" title="RSI (14) sub-pane">
+              <span>RSI</span>
+            </button>
           </div>
-          <div style="display:inline-flex;gap:4px;">
-            ${['3M', '6M', '1Y'].map((tf) => `
-              <button type="button" class="btn btn-sm ${state.chartState.tf === tf ? 'btn-primary' : ''}" data-chart-tf="${tf}" style="height:28px;padding:0 10px;">${tf}</button>
+          <div style="display:inline-flex;gap:4px;flex-wrap:wrap;">
+            ${['3M', '6M', '1Y', '1Y W', '3Y W'].map((tf) => `
+              <button type="button" class="btn btn-sm ${state.chartState.tf === tf ? 'btn-primary' : ''}" data-chart-tf="${tf}" style="height:28px;padding:0 8px;">${tf}</button>
             `).join('')}
           </div>
         </div>
-        <div class="chart-ohlc-bar num" id="chart-ohlc-bar">Hover chart to inspect daily OHLC and moving averages</div>
-        <div style="position:relative;width:100%;height:260px;">
-          <canvas id="stock-chart-canvas" style="width:100%;height:100%;display:block;cursor:crosshair;"></canvas>
+        <div class="chart-ohlc-bar num" id="chart-ohlc-bar">Hover chart to inspect OHLC &amp; moving averages</div>
+        <div id="stock-chart-wrap" style="position:relative;width:100%;height:390px;">
+          <canvas id="stock-chart-canvas" style="width:100%;height:100%;display:block;cursor:crosshair;touch-action:none;"></canvas>
+        </div>
+        <div class="chart-measure-hint num" id="chart-measure-bar">
+          <span>Click &amp; drag across chart to measure % move, bars &amp; days</span>
+          <span id="chart-rs-signal"></span>
         </div>
       </div>
 
@@ -2960,16 +3833,36 @@
         </div>
       ` : ''}
 
-      <!-- Inline Personal Note Editor -->
+      <!-- 4–8 Quarter Financial Trend Sparklines & Table -->
+      ${renderQuarterlyTrendCard(linkedResult)}
+
+      <!-- India-Specific Ownership & Governance Signals -->
+      ${renderGovernanceCard(linkedResult)}
+
+      <!-- Inline Personal Note Editor with Chart Price Levels -->
       <div class="card">
-        <h3 class="card-title" style="margin-bottom:8px;">Personal note for ${esc(sym)}</h3>
-        <div style="display:flex;gap:8px;margin-bottom:8px;">
+        <h3 class="card-title" style="margin-bottom:8px;">Personal note &amp; chart levels for ${esc(sym)}</h3>
+        <div style="display:flex;gap:8px;margin-bottom:8px;flex-wrap:wrap;">
           <select id="panel-note-tag" class="input-ctrl" style="width:auto;height:36px;">
             ${['Watchlist', 'Earnings watch', 'Breakout setup', 'Core holding', 'Avoid'].map((t) =>
               `<option value="${t}" ${existingNote?.tag === t ? 'selected' : ''}>${t}</option>`
             ).join('')}
           </select>
-          <button type="button" class="btn btn-sm btn-primary" id="btn-panel-save-note" data-save-panel-note="${esc(sym)}">Save note</button>
+          <button type="button" class="btn btn-sm btn-primary" id="btn-panel-save-note" data-save-panel-note="${esc(sym)}">Save note &amp; levels</button>
+        </div>
+        <div class="note-levels-grid" style="margin-bottom:8px;">
+          <div class="form-field" style="margin-bottom:0;">
+            <label for="panel-note-entry">Entry (₹)</label>
+            <input type="number" id="panel-note-entry" class="input-ctrl num" placeholder="Optional" min="0" step="any" value="${existingNote?.entry != null ? existingNote.entry : ''}">
+          </div>
+          <div class="form-field" style="margin-bottom:0;">
+            <label for="panel-note-target">Target (₹)</label>
+            <input type="number" id="panel-note-target" class="input-ctrl num" placeholder="Optional" min="0" step="any" value="${existingNote?.target != null ? existingNote.target : ''}">
+          </div>
+          <div class="form-field" style="margin-bottom:0;">
+            <label for="panel-note-stop">Stop (₹)</label>
+            <input type="number" id="panel-note-stop" class="input-ctrl num" placeholder="Optional" min="0" step="any" value="${existingNote?.stop != null ? existingNote.stop : ''}">
+          </div>
         </div>
         <textarea id="panel-note-body" class="input-ctrl" placeholder="Write key levels, catalyst dates, or personal observations...">${esc(existingNote?.body || existingNote?.thesis || '')}</textarea>
       </div>
@@ -3004,42 +3897,232 @@
     return out;
   }
 
-  function bindChartHover() {
-    const canvas = document.getElementById('stock-chart-canvas');
-    if (!canvas) return;
-    canvas.onmousemove = (e) => {
-      const rect = canvas.getBoundingClientRect();
-      const padL = 8;
-      const padR = 54;
-      const plotW = Math.max(10, rect.width - padL - padR);
-      const bars = getVisibleChartBars();
-      if (!bars.length) return;
-      const ratio = (e.clientX - rect.left - padL) / plotW;
-      const idx = Math.max(0, Math.min(bars.length - 1, Math.floor(ratio * bars.length)));
-      state.chartState.hoverIdx = idx;
-      drawStockChart();
-    };
-    canvas.onmouseleave = () => {
-      state.chartState.hoverIdx = null;
-      drawStockChart();
-    };
+  function computeRSI14(values, period = 14) {
+    const out = new Array(values.length).fill(null);
+    if (values.length <= period) return out;
+    let gainSum = 0;
+    let lossSum = 0;
+    for (let i = 1; i <= period; i++) {
+      const diff = values[i] - values[i - 1];
+      if (diff >= 0) gainSum += diff;
+      else lossSum -= diff;
+    }
+    let avgGain = gainSum / period;
+    let avgLoss = lossSum / period;
+    out[period] = avgLoss === 0 ? 100 : 100 - 100 / (1 + avgGain / avgLoss);
+    for (let i = period + 1; i < values.length; i++) {
+      const diff = values[i] - values[i - 1];
+      const gain = diff > 0 ? diff : 0;
+      const loss = diff < 0 ? -diff : 0;
+      avgGain = (avgGain * (period - 1) + gain) / period;
+      avgLoss = (avgLoss * (period - 1) + loss) / period;
+      out[i] = avgLoss === 0 ? 100 : 100 - 100 / (1 + avgGain / avgLoss);
+    }
+    return out;
+  }
+
+  function computeATR14(bars, period = 14) {
+    if (!Array.isArray(bars) || bars.length <= period) return null;
+    const trs = [];
+    for (let i = 1; i < bars.length; i++) {
+      const cur = bars[i];
+      const prevC = bars[i - 1].c;
+      const tr = Math.max(cur.h - cur.l, Math.abs(cur.h - prevC), Math.abs(cur.l - prevC));
+      if (Number.isFinite(tr)) trs.push(tr);
+    }
+    if (trs.length < period) return null;
+    let atr = trs.slice(0, period).reduce((a, b) => a + b, 0) / period;
+    for (let i = period; i < trs.length; i++) {
+      atr = (atr * (period - 1) + trs[i]) / period;
+    }
+    const lastClose = bars[bars.length - 1]?.c;
+    if (!lastClose || lastClose <= 0) return null;
+    return { atr, atrPct: (atr / lastClose) * 100 };
+  }
+
+  function computeADR20(bars, period = 20) {
+    if (!Array.isArray(bars) || bars.length < period) return null;
+    const slice = bars.slice(-period);
+    let sum = 0;
+    let n = 0;
+    for (const b of slice) {
+      if (b.l > 0 && b.h >= b.l) {
+        sum += ((b.h - b.l) / b.l) * 100;
+        n++;
+      }
+    }
+    return n >= 10 ? sum / n : null;
+  }
+
+  function aggregateWeeklyBars(dailyBars) {
+    if (!Array.isArray(dailyBars) || !dailyBars.length) return [];
+    const weeks = [];
+    let currentKey = null;
+    let cur = null;
+    for (const b of dailyBars) {
+      const dt = new Date(`${b.date}T00:00:00Z`);
+      if (Number.isNaN(dt.getTime())) continue;
+      const day = (dt.getUTCDay() + 6) % 7; // Monday = 0
+      const monday = new Date(dt.getTime() - day * 86400000);
+      const key = monday.toISOString().slice(0, 10);
+      if (key !== currentKey) {
+        if (cur) weeks.push(cur);
+        currentKey = key;
+        cur = { date: b.date, o: b.o, h: b.h, l: b.l, c: b.c, v: b.v || 0 };
+      } else {
+        cur.date = b.date;
+        if (b.h > cur.h) cur.h = b.h;
+        if (b.l < cur.l) cur.l = b.l;
+        cur.c = b.c;
+        cur.v += b.v || 0;
+      }
+    }
+    if (cur) weeks.push(cur);
+    return weeks;
+  }
+
+  function getChartSeriesBundle() {
+    const rawDaily = state.chartState.bars || [];
+    const tf = state.chartState.tf || '6M';
+    const isWeekly = tf === '1Y W' || tf === '3Y W';
+    const fullBars = isWeekly ? aggregateWeeklyBars(rawDaily) : rawDaily;
+    const count = tf === '3M' ? 63 : tf === '6M' ? 126 : tf === '1Y' ? 252 : tf === '1Y W' ? 52 : 156;
+    const startIdx = Math.max(0, fullBars.length - count);
+    const bars = fullBars.slice(startIdx);
+    return { fullBars, bars, startIdx, isWeekly };
   }
 
   function getVisibleChartBars() {
-    const all = state.chartState.bars || [];
-    const count = state.chartState.tf === '3M' ? 63 : state.chartState.tf === '6M' ? 126 : 252;
-    return all.slice(-count);
+    return getChartSeriesBundle().bars;
+  }
+
+  function buildRsSeries(fullBars, isWeekly) {
+    const niftyRaw = state.niftyBars;
+    if (!Array.isArray(niftyRaw) || niftyRaw.length < 20 || !fullBars.length) return null;
+    const niftySeries = isWeekly ? aggregateWeeklyBars(niftyRaw) : niftyRaw;
+    const niftyByDate = new Map(niftySeries.map((b) => [b.date, b.c]));
+    let lastNifty = null;
+    const ratios = fullBars.map((b) => {
+      const nc = niftyByDate.get(b.date);
+      if (nc != null && nc > 0) lastNifty = nc;
+      if (lastNifty && lastNifty > 0 && b.c > 0) return b.c / lastNifty;
+      return null;
+    });
+    const validCount = ratios.filter((v) => v != null).length;
+    if (validCount < 10) return null;
+
+    // 52-week lookback in bars (252 daily / 52 weekly)
+    const lb = isWeekly ? 52 : 252;
+    const tailStart = Math.max(0, fullBars.length - lb);
+    let maxRs52 = -Infinity;
+    let maxPrice52 = -Infinity;
+    for (let i = tailStart; i < fullBars.length; i++) {
+      if (ratios[i] != null && ratios[i] > maxRs52) maxRs52 = ratios[i];
+      if (fullBars[i].h > maxPrice52) maxPrice52 = fullBars[i].h;
+    }
+    const lastIdx = fullBars.length - 1;
+    const lastRs = ratios[lastIdx];
+    const lastClose = fullBars[lastIdx]?.c;
+    const rsAt52High = lastRs != null && maxRs52 > 0 && lastRs >= maxRs52 * 0.992;
+    const priceBelow52High = lastClose != null && maxPrice52 > 0 && lastClose < maxPrice52 * 0.98;
+    const rsLeadsPrice = rsAt52High && priceBelow52High;
+
+    return { ratios, maxRs52, rsAt52High, rsLeadsPrice };
+  }
+
+  function getBarIdxFromClientX(canvas, clientX, barCount) {
+    const rect = canvas.getBoundingClientRect();
+    const padL = 8;
+    const padR = 56;
+    const plotW = Math.max(10, rect.width - padL - padR);
+    const ratio = (clientX - rect.left - padL) / plotW;
+    return Math.max(0, Math.min(barCount - 1, Math.floor(ratio * barCount)));
+  }
+
+  function bindChartHover() {
+    const canvas = document.getElementById('stock-chart-canvas');
+    if (!canvas) return;
+
+    canvas.onpointerdown = (e) => {
+      const bars = getVisibleChartBars();
+      if (!bars.length) return;
+      const idx = getBarIdxFromClientX(canvas, e.clientX, bars.length);
+      state.chartState.isDragging = true;
+      state.chartState.dragStartIdx = idx;
+      state.chartState.dragEndIdx = idx;
+      state.chartState.hoverIdx = idx;
+      try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
+      drawStockChart();
+    };
+
+    canvas.onpointermove = (e) => {
+      const bars = getVisibleChartBars();
+      if (!bars.length) return;
+      const idx = getBarIdxFromClientX(canvas, e.clientX, bars.length);
+      state.chartState.hoverIdx = idx;
+      if (state.chartState.isDragging) {
+        state.chartState.dragEndIdx = idx;
+      }
+      drawStockChart();
+    };
+
+    canvas.onpointerup = (e) => {
+      if (!state.chartState.isDragging) return;
+      state.chartState.isDragging = false;
+      try { canvas.releasePointerCapture(e.pointerId); } catch (_) {}
+      if (state.chartState.dragStartIdx === state.chartState.dragEndIdx) {
+        state.chartState.dragStartIdx = null;
+        state.chartState.dragEndIdx = null;
+      }
+      drawStockChart();
+    };
+
+    canvas.onpointerleave = () => {
+      if (!state.chartState.isDragging) {
+        state.chartState.hoverIdx = null;
+        drawStockChart();
+      }
+    };
+
+    canvas.ondblclick = () => {
+      state.chartState.dragStartIdx = null;
+      state.chartState.dragEndIdx = null;
+      state.chartState.isDragging = false;
+      drawStockChart();
+    };
   }
 
   function drawStockChart() {
     const canvas = document.getElementById('stock-chart-canvas');
+    const wrap = document.getElementById('stock-chart-wrap');
     const ohlcBar = document.getElementById('chart-ohlc-bar');
+    const measureBar = document.getElementById('chart-measure-bar');
     if (!canvas) return;
-    const allBars = state.chartState.bars || [];
+
+    const { fullBars, bars, startIdx, isWeekly } = getChartSeriesBundle();
+    const rsBundle = state.chartState.showRsLine ? buildRsSeries(fullBars, isWeekly) : null;
+    const hasRsPane = Boolean(rsBundle);
+    const hasRsiPane = Boolean(state.chartState.showRsiPane && fullBars.length > 16);
+
+    const pricePaneH = 196;
+    const volPaneH = 40;
+    const rsPaneH = hasRsPane ? 62 : 0;
+    const rsiPaneH = hasRsiPane ? 62 : 0;
+    const paneGap = 10;
+    const padL = 8;
+    const padR = 56;
+    const padT = 12;
+    const padB = 22;
+    const height = padT + pricePaneH + paneGap + volPaneH
+      + (hasRsPane ? paneGap + rsPaneH : 0)
+      + (hasRsiPane ? paneGap + rsiPaneH : 0)
+      + padB;
+
+    if (wrap) wrap.style.height = `${height}px`;
+
     const ctx = canvas.getContext('2d');
     const rect = canvas.parentElement.getBoundingClientRect();
     const width = Math.max(260, Math.floor(rect.width));
-    const height = 260;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
 
     canvas.width = width * dpr;
@@ -3051,40 +4134,44 @@
     const colDown = cs.getPropertyValue('--down').trim();
     const colAccent = cs.getPropertyValue('--accent').trim();
     const colText = cs.getPropertyValue('--text').trim();
+    const colSurface = cs.getPropertyValue('--surface').trim();
     const chartFont = '12px "Inter", system-ui, -apple-system, sans-serif';
+    const tinyFont = '11px "Inter", system-ui, -apple-system, sans-serif';
 
     ctx.clearRect(0, 0, width, height);
 
-    if (allBars.length < 5) {
+    if (bars.length < 5) {
       ctx.save();
       ctx.globalAlpha = 0.6;
       ctx.fillStyle = colText;
       ctx.font = chartFont;
       ctx.textAlign = 'center';
-      ctx.fillText('Daily price history unavailable for this symbol.', width / 2, height / 2);
+      ctx.fillText('Price history unavailable for this symbol.', width / 2, height / 2);
       ctx.restore();
       return;
     }
 
-    const closesAll = allBars.map((b) => b.c);
-    const ema21All = computeEMA(closesAll, 21);
-    const sma50All = computeSMA(closesAll, 50);
-    const sma200All = computeSMA(closesAll, 200);
+    const closesAll = fullBars.map((b) => b.c);
+    const volsAll = fullBars.map((b) => b.v || 0);
+    // In weekly mode, 21 EMA / 50 SMA / 200 SMA correspond to standard weekly MAs (10W / 20W / 40W or 21/50/200)
+    const emaPeriod = isWeekly ? 10 : 21;
+    const sma50Period = isWeekly ? 20 : 50;
+    const sma200Period = isWeekly ? 40 : 200;
+    const ema21 = computeEMA(closesAll, emaPeriod).slice(startIdx);
+    const sma50 = computeSMA(closesAll, sma50Period).slice(startIdx);
+    const sma200 = computeSMA(closesAll, sma200Period).slice(startIdx);
+    const volMa20 = computeSMA(volsAll, 20).slice(startIdx);
+    const rsi14 = hasRsiPane ? computeRSI14(closesAll, 14).slice(startIdx) : null;
+    const rsSlice = hasRsPane ? rsBundle.ratios.slice(startIdx) : null;
 
-    const count = state.chartState.tf === '3M' ? 63 : state.chartState.tf === '6M' ? 126 : 252;
-    const startIdx = Math.max(0, allBars.length - count);
-    const bars = allBars.slice(startIdx);
-    const ema21 = ema21All.slice(startIdx);
-    const sma50 = sma50All.slice(startIdx);
-    const sma200 = sma200All.slice(startIdx);
-
-    const padL = 8;
-    const padR = 56;
-    const padT = 12;
-    const padB = 22;
-    const volH = 38;
     const plotW = width - padL - padR;
-    const priceH = height - padT - padB - volH - 8;
+    const xAt = (i) => padL + ((i + 0.5) / bars.length) * plotW;
+
+    // 52W High / Low & Note Levels for active stock
+    const sym = state.activeStockSymbol;
+    const detail = sym ? (state.detailCache.get(sym) || state.stockBySymbol.get(sym)) : null;
+    const noteObj = sym ? state.notes.find((n) => n.symbol === sym) : null;
+    const activeHold = sym ? getHolding(sym) : null;
 
     let minP = Infinity;
     let maxP = -Infinity;
@@ -3097,19 +4184,44 @@
       if (state.chartState.showSma50 && sma50[i] != null) { minP = Math.min(minP, sma50[i]); maxP = Math.max(maxP, sma50[i]); }
       if (state.chartState.showSma200 && sma200[i] != null) { minP = Math.min(minP, sma200[i]); maxP = Math.max(maxP, sma200[i]); }
       if ((b.v || 0) > maxV) maxV = b.v;
+      if (state.chartState.showVolMa && volMa20[i] != null && volMa20[i] > maxV) maxV = volMa20[i];
+    }
+    if (state.chartState.showLevels && detail?.high52) {
+      if (detail.high52 <= maxP * 1.18) maxP = Math.max(maxP, detail.high52);
     }
     const span = Math.max(0.01, maxP - minP);
-    minP -= span * 0.04;
-    maxP += span * 0.04;
+    minP -= span * 0.05;
+    maxP += span * 0.05;
+    const yAt = (p) => padT + (1 - (p - minP) / (maxP - minP)) * pricePaneH;
 
-    const xAt = (i) => padL + ((i + 0.5) / bars.length) * plotW;
-    const yAt = (p) => padT + (1 - (p - minP) / (maxP - minP)) * priceH;
+    // Pane Y bounds
+    const volTopY = padT + pricePaneH + paneGap;
+    const volBaseY = volTopY + volPaneH;
+    const rsTopY = hasRsPane ? volBaseY + paneGap : volBaseY;
+    const rsBaseY = rsTopY + rsPaneH;
+    const rsiTopY = hasRsiPane ? rsBaseY + paneGap : rsBaseY;
+    const rsiBaseY = rsiTopY + rsiPaneH;
+
+    // Drag-measure range highlight behind candles
+    const hasDrag = state.chartState.dragStartIdx != null && state.chartState.dragEndIdx != null
+      && state.chartState.dragStartIdx !== state.chartState.dragEndIdx;
+    if (hasDrag) {
+      const i0 = Math.min(state.chartState.dragStartIdx, state.chartState.dragEndIdx);
+      const i1 = Math.max(state.chartState.dragStartIdx, state.chartState.dragEndIdx);
+      const x0 = xAt(i0);
+      const x1 = xAt(i1);
+      ctx.save();
+      ctx.fillStyle = colAccent;
+      ctx.globalAlpha = 0.1;
+      ctx.fillRect(x0, padT, Math.max(2, x1 - x0), rsiBaseY - padT);
+      ctx.restore();
+    }
 
     // Horizontal grid lines (--text at 12%) + right price axis (--text at 60%)
     ctx.font = chartFont;
     ctx.textAlign = 'left';
     for (let g = 0; g <= 3; g++) {
-      const y = padT + (g / 3) * priceH;
+      const y = padT + (g / 3) * pricePaneH;
       const pVal = maxP - (g / 3) * (maxP - minP);
       ctx.save();
       ctx.strokeStyle = colText;
@@ -3125,24 +4237,57 @@
       ctx.restore();
     }
 
-    // Volume bars (--up / --down at reduced opacity) + Candlesticks (--up / --down)
+    // Helper for horizontal reference lines on price pane
+    function drawPriceRefLine(price, label, color, dash = [4, 4], alpha = 0.85, alignRight = false) {
+      if (price == null || !Number.isFinite(price) || price < minP || price > maxP) return;
+      const y = yAt(price);
+      ctx.save();
+      ctx.strokeStyle = color;
+      ctx.globalAlpha = alpha;
+      ctx.lineWidth = 1.1;
+      ctx.setLineDash(dash);
+      ctx.beginPath();
+      ctx.moveTo(padL, y);
+      ctx.lineTo(width - padR, y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = color;
+      ctx.font = tinyFont;
+      ctx.textAlign = alignRight ? 'right' : 'left';
+      const tx = alignRight ? width - padR - 4 : padL + 4;
+      ctx.fillText(label, tx, Math.max(padT + 11, y - 3));
+      ctx.restore();
+    }
+
+    // 52W High / Support reference lines
+    if (state.chartState.showLevels) {
+      if (detail?.high52) drawPriceRefLine(detail.high52, `52W H ₹${fmtNum(detail.high52, 0)}`, colText, [3, 3], 0.55, true);
+      if (detail?.low52) drawPriceRefLine(detail.low52, `52W L ₹${fmtNum(detail.low52, 0)}`, colText, [3, 3], 0.45, true);
+      if (noteObj?.entry) drawPriceRefLine(noteObj.entry, `Entry ₹${fmtNum(noteObj.entry, 0)}`, colAccent, [5, 3], 0.9, false);
+      if (noteObj?.target) drawPriceRefLine(noteObj.target, `Target ₹${fmtNum(noteObj.target, 0)}`, colUp, [5, 3], 0.9, false);
+      if (noteObj?.stop) drawPriceRefLine(noteObj.stop, `Stop ₹${fmtNum(noteObj.stop, 0)}`, colDown, [5, 3], 0.9, false);
+    }
+
+    // Portfolio Average Buy reference line
+    if (activeHold) {
+      drawPriceRefLine(activeHold.avgPrice, `Avg ₹${fmtNum(activeHold.avgPrice, 0)}`, colAccent, [4, 4], 0.9, false);
+    }
+
+    // Volume bars + Candlesticks
     const candleW = Math.max(1.5, (plotW / bars.length) * 0.65);
-    const volBaseY = height - padB;
     for (let i = 0; i < bars.length; i++) {
       const b = bars[i];
       const x = xAt(i);
       const isUp = b.c >= b.o;
       const col = isUp ? colUp : colDown;
 
-      // Volume
-      const vh = ((b.v || 0) / maxV) * volH;
+      const vh = ((b.v || 0) / maxV) * volPaneH;
       ctx.save();
       ctx.globalAlpha = 0.25;
       ctx.fillStyle = col;
       ctx.fillRect(x - candleW / 2, volBaseY - vh, candleW, vh);
       ctx.restore();
 
-      // Wick
       ctx.strokeStyle = col;
       ctx.lineWidth = 1;
       ctx.beginPath();
@@ -3150,15 +4295,36 @@
       ctx.lineTo(x, yAt(b.l));
       ctx.stroke();
 
-      // Body
       const topY = yAt(Math.max(b.o, b.c));
       const botY = yAt(Math.min(b.o, b.c));
       ctx.fillStyle = col;
       ctx.fillRect(x - candleW / 2, topY, candleW, Math.max(1.5, botY - topY));
     }
 
-    // Moving Average overlays:
-    // EMA 21: --accent solid; SMA 50: muted dashed; SMA 200: thin solid --text
+    // 20-bar Volume Moving Average overlay
+    if (state.chartState.showVolMa) {
+      ctx.save();
+      ctx.strokeStyle = colText;
+      ctx.globalAlpha = 0.6;
+      ctx.lineWidth = 1.25;
+      ctx.beginPath();
+      let started = false;
+      for (let i = 0; i < volMa20.length; i++) {
+        if (volMa20[i] == null) continue;
+        const x = xAt(i);
+        const y = volBaseY - (volMa20[i] / maxV) * volPaneH;
+        if (!started) { ctx.moveTo(x, y); started = true; }
+        else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+      ctx.fillStyle = colText;
+      ctx.font = tinyFont;
+      ctx.textAlign = 'left';
+      ctx.fillText('Vol + 20 MA', padL + 2, volTopY + 10);
+      ctx.restore();
+    }
+
+    // Moving Average overlays
     function drawMA(arr, color, lineWidth, dash, alpha) {
       ctx.save();
       ctx.strokeStyle = color;
@@ -3181,23 +4347,134 @@
     if (state.chartState.showSma50) drawMA(sma50, colText, 1.5, [5, 4], 0.6);
     if (state.chartState.showSma200) drawMA(sma200, colText, 1, [], 1);
 
-    // Average buy price reference line if held in Portfolio
-    const activeHold = state.activeStockSymbol ? getHolding(state.activeStockSymbol) : null;
-    if (activeHold && activeHold.avgPrice >= minP && activeHold.avgPrice <= maxP) {
-      const avgY = yAt(activeHold.avgPrice);
+    // Sub-pane 1: Relative Strength Line (Stock / Nifty 50)
+    state.chartState.rsNewHigh = Boolean(rsBundle?.rsLeadsPrice);
+    if (hasRsPane && rsSlice) {
+      const validRs = rsSlice.filter((v) => v != null);
+      if (validRs.length >= 2) {
+        const baseRs = validRs[0];
+        const normRs = rsSlice.map((v) => (v != null ? (v / baseRs) * 100 : null));
+        const maxRsNorm52 = rsBundle.maxRs52 > 0 ? (rsBundle.maxRs52 / baseRs) * 100 : null;
+        let minR = Math.min(...normRs.filter((v) => v != null));
+        let maxR = Math.max(...normRs.filter((v) => v != null));
+        if (maxRsNorm52 != null && maxRsNorm52 <= maxR * 1.15) maxR = Math.max(maxR, maxRsNorm52);
+        const rSpan = Math.max(0.5, maxR - minR);
+        minR -= rSpan * 0.08;
+        maxR += rSpan * 0.08;
+        const yRs = (v) => rsTopY + (1 - (v - minR) / (maxR - minR)) * rsPaneH;
+
+        // Divider + label
+        ctx.save();
+        ctx.strokeStyle = colText;
+        ctx.globalAlpha = 0.12;
+        ctx.beginPath();
+        ctx.moveTo(padL, rsTopY);
+        ctx.lineTo(width - padR, rsTopY);
+        ctx.stroke();
+
+        // 52W RS High reference line
+        if (maxRsNorm52 != null && maxRsNorm52 >= minR && maxRsNorm52 <= maxR) {
+          const hy = yRs(maxRsNorm52);
+          ctx.strokeStyle = colAccent;
+          ctx.globalAlpha = 0.35;
+          ctx.setLineDash([3, 3]);
+          ctx.beginPath();
+          ctx.moveTo(padL, hy);
+          ctx.lineTo(width - padR, hy);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+
+        // RS curve in --accent
+        ctx.strokeStyle = colAccent;
+        ctx.globalAlpha = 1;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        let started = false;
+        for (let i = 0; i < normRs.length; i++) {
+          if (normRs[i] == null) continue;
+          const x = xAt(i);
+          const y = yRs(normRs[i]);
+          if (!started) { ctx.moveTo(x, y); started = true; }
+          else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+
+        // Highlight dot on latest bar if RS is at 52W High
+        const lastNorm = normRs[normRs.length - 1];
+        if (rsBundle.rsAt52High && lastNorm != null) {
+          ctx.fillStyle = colAccent;
+          ctx.beginPath();
+          ctx.arc(xAt(normRs.length - 1), yRs(lastNorm), 3.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        ctx.fillStyle = colText;
+        ctx.globalAlpha = 0.65;
+        ctx.font = tinyFont;
+        ctx.textAlign = 'left';
+        ctx.fillText(
+          rsBundle.rsLeadsPrice ? 'RS vs Nifty 50 · 52W high ahead of price' : rsBundle.rsAt52High ? 'RS vs Nifty 50 · 52W high' : 'RS vs Nifty 50 (base 100)',
+          padL + 2,
+          rsTopY + 11
+        );
+        if (lastNorm != null) {
+          ctx.fillStyle = colAccent;
+          ctx.globalAlpha = 1;
+          ctx.fillText(lastNorm.toFixed(1), width - padR + 6, yRs(lastNorm) + 4);
+        }
+        ctx.restore();
+      }
+    }
+
+    // Sub-pane 2: RSI (14)
+    if (hasRsiPane && rsi14) {
+      const yRsi = (v) => rsiTopY + (1 - v / 100) * rsiPaneH;
       ctx.save();
-      ctx.strokeStyle = colAccent;
-      ctx.lineWidth = 1.25;
-      ctx.setLineDash([4, 4]);
+      ctx.strokeStyle = colText;
+      ctx.globalAlpha = 0.12;
       ctx.beginPath();
-      ctx.moveTo(padL, avgY);
-      ctx.lineTo(width - padR, avgY);
+      ctx.moveTo(padL, rsiTopY);
+      ctx.lineTo(width - padR, rsiTopY);
       ctx.stroke();
+
+      // 70 / 30 dashed bands
+      ctx.setLineDash([3, 3]);
+      ctx.globalAlpha = 0.25;
+      [70, 30].forEach((lvl) => {
+        const y = yRsi(lvl);
+        ctx.beginPath();
+        ctx.moveTo(padL, y);
+        ctx.lineTo(width - padR, y);
+        ctx.stroke();
+        ctx.fillStyle = colText;
+        ctx.font = tinyFont;
+        ctx.textAlign = 'left';
+        ctx.fillText(String(lvl), width - padR + 6, y + 3);
+      });
       ctx.setLineDash([]);
-      ctx.fillStyle = colAccent;
-      ctx.font = chartFont;
+
+      // RSI line in --text
+      ctx.strokeStyle = colText;
+      ctx.globalAlpha = 0.85;
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      let started = false;
+      for (let i = 0; i < rsi14.length; i++) {
+        if (rsi14[i] == null) continue;
+        const x = xAt(i);
+        const y = yRsi(rsi14[i]);
+        if (!started) { ctx.moveTo(x, y); started = true; }
+        else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+
+      const lastRsi = rsi14[rsi14.length - 1];
+      ctx.fillStyle = colText;
+      ctx.globalAlpha = 0.65;
+      ctx.font = tinyFont;
       ctx.textAlign = 'left';
-      ctx.fillText(`Avg ₹${fmtNum(activeHold.avgPrice, 0)}`, padL + 4, Math.max(padT + 12, avgY - 4));
+      ctx.fillText(`RSI (14)${lastRsi != null ? ` · ${lastRsi.toFixed(1)}` : ''}`, padL + 2, rsiTopY + 11);
       ctx.restore();
     }
 
@@ -3214,6 +4491,59 @@
     ctx.fillText(fmtDateShort(bars[bars.length - 1].date), width - padR, height - 4);
     ctx.restore();
 
+    // Drag-measurement connector line + label on canvas
+    let dragSummaryHtml = '<span>Click &amp; drag across chart to measure % move, bars &amp; days</span>';
+    if (hasDrag) {
+      const i0 = Math.min(state.chartState.dragStartIdx, state.chartState.dragEndIdx);
+      const i1 = Math.max(state.chartState.dragStartIdx, state.chartState.dragEndIdx);
+      const b0 = bars[i0];
+      const b1 = bars[i1];
+      const deltaRs = b1.c - b0.c;
+      const deltaPct = b0.c > 0 ? (deltaRs / b0.c) * 100 : 0;
+      const barSpan = i1 - i0;
+      const d0 = new Date(`${b0.date}T00:00:00Z`);
+      const d1 = new Date(`${b1.date}T00:00:00Z`);
+      const calDays = Math.max(0, Math.round((d1 - d0) / 86400000));
+      const moveCol = deltaRs >= 0 ? colUp : colDown;
+
+      ctx.save();
+      ctx.strokeStyle = moveCol;
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([4, 3]);
+      ctx.beginPath();
+      ctx.moveTo(xAt(i0), yAt(b0.c));
+      ctx.lineTo(xAt(i1), yAt(b1.c));
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      const labelText = `${deltaPct >= 0 ? '+' : ''}${deltaPct.toFixed(1)}% · ${barSpan} ${isWeekly ? 'wk' : 'bars'} (${calDays}d)`;
+      ctx.font = tinyFont;
+      const tw = ctx.measureText(labelText).width + 12;
+      const midX = Math.min(width - padR - tw - 4, Math.max(padL + 4, (xAt(i0) + xAt(i1)) / 2 - tw / 2));
+      const midY = Math.max(padT + 18, Math.min(padT + pricePaneH - 22, (yAt(b0.c) + yAt(b1.c)) / 2 - 12));
+      ctx.fillStyle = colSurface;
+      ctx.strokeStyle = moveCol;
+      ctx.lineWidth = 1;
+      ctx.fillRect(midX, midY, tw, 18);
+      ctx.strokeRect(midX, midY, tw, 18);
+      ctx.fillStyle = moveCol;
+      ctx.textAlign = 'left';
+      ctx.fillText(labelText, midX + 6, midY + 12);
+      ctx.restore();
+
+      const cls = deltaRs >= 0 ? 'up' : 'down';
+      dragSummaryHtml = `<span>Measure (${esc(fmtDateShort(b0.date))} → ${esc(fmtDateShort(b1.date))}): <strong class="${cls}">${fmtSigned(deltaPct, 2, '%')} (${fmtRupeeSigned(deltaRs)})</strong> · ${barSpan} ${isWeekly ? 'weeks' : 'bars'} / ${calDays}d <span class="muted">(dbl-click to clear)</span></span>`;
+    }
+
+    if (measureBar) {
+      const rsBadgeHtml = rsBundle?.rsLeadsPrice
+        ? `<span class="pill pill-selected" data-tip="Relative Strength vs Nifty 50 is at a 52-week high while price has not yet broken out above its 52-week high.">RS 52W high ahead of price</span>`
+        : rsBundle?.rsAt52High
+          ? `<span class="pill">RS at 52W high</span>`
+          : '';
+      measureBar.innerHTML = `${dragSummaryHtml}${rsBadgeHtml}`;
+    }
+
     // Crosshair + OHLC readout
     const inspectIdx = state.chartState.hoverIdx != null ? state.chartState.hoverIdx : bars.length - 1;
     const b = bars[inspectIdx];
@@ -3225,19 +4555,21 @@
       ctx.setLineDash([3, 3]);
       ctx.beginPath();
       ctx.moveTo(cx, padT);
-      ctx.lineTo(cx, volBaseY);
+      ctx.lineTo(cx, rsiBaseY);
       ctx.stroke();
       ctx.restore();
     }
 
     if (ohlcBar && b) {
+      const rsiVal = rsi14?.[inspectIdx];
       ohlcBar.innerHTML = `
-        <span style="color:var(--text);font-weight:500;">${esc(fmtDateShort(b.date))}</span>
+        <span style="color:var(--text);font-weight:500;">${esc(fmtDateShort(b.date))}${isWeekly ? ' (W)' : ''}</span>
         <span>O ${fmtNum(b.o, 2)}</span>
         <span>H ${fmtNum(b.h, 2)}</span>
         <span>L ${fmtNum(b.l, 2)}</span>
         <span style="color:var(--text);font-weight:600;">C ${fmtNum(b.c, 2)}</span>
         <span>Vol ${b.v ? Number(b.v).toLocaleString('en-IN') : '—'}</span>
+        ${rsiVal != null ? `<span>RSI ${rsiVal.toFixed(1)}</span>` : ''}
       `;
     }
   }
@@ -3653,9 +4985,34 @@
       showToast('Restored starter watchlist');
     });
 
-    // Screener preset tabs & toolbar
-    document.querySelectorAll('#preset-tabs .preset-tab').forEach((tab) => {
-      tab.addEventListener('click', () => applyPreset(tab.dataset.preset));
+    // Screener preset tabs (delegated for custom presets + deletion), save preset & compare modal
+    document.getElementById('preset-tabs')?.addEventListener('click', (e) => {
+      const delBtn = e.target.closest('[data-delete-preset]');
+      if (delBtn) {
+        e.stopPropagation();
+        deleteCustomPreset(delBtn.dataset.deletePreset);
+        return;
+      }
+      const tab = e.target.closest('.preset-tab');
+      if (tab && tab.dataset.preset) {
+        applyPreset(tab.dataset.preset);
+      }
+    });
+    document.getElementById('btn-save-preset')?.addEventListener('click', saveCurrentAsCustomPreset);
+    document.getElementById('btn-open-compare')?.addEventListener('click', openCompareModal);
+    document.getElementById('btn-close-compare-modal')?.addEventListener('click', closeCompareModal);
+    document.getElementById('btn-done-compare-modal')?.addEventListener('click', closeCompareModal);
+    document.getElementById('btn-clear-compare')?.addEventListener('click', () => {
+      state.compareList = [];
+      saveCompareList();
+      updateCompareBadge();
+      if (state.view === 'screener') renderScreener();
+      if (state.activeStockSymbol) updateStockPanelHeaderPrice();
+      renderCompareModal();
+      showToast('Cleared compare selection');
+    });
+    document.getElementById('modal-compare')?.addEventListener('click', (e) => {
+      if (e.target.id === 'modal-compare') closeCompareModal();
     });
     document.getElementById('screener-search')?.addEventListener('input', (e) => {
       state.screener.search = e.target.value;
@@ -3751,7 +5108,12 @@
       const sym = document.getElementById('note-symbol').value;
       const tag = document.getElementById('note-tag').value;
       const body = document.getElementById('note-body').value;
-      upsertNote(sym, tag, body);
+      const levels = {
+        entry: document.getElementById('note-entry')?.value,
+        target: document.getElementById('note-target')?.value,
+        stop: document.getElementById('note-stop')?.value
+      };
+      upsertNote(sym, tag, body, levels);
       e.target.reset();
     });
     document.getElementById('btn-export-notes')?.addEventListener('click', exportNotesJson);
@@ -3801,6 +5163,12 @@
       e.target.value = '';
     });
 
+    // Position-size & risk calculator live inputs
+    document.getElementById('sizer-symbol')?.addEventListener('input', () => renderPositionSizer(true));
+    ['sizer-capital', 'sizer-risk-pct', 'sizer-entry', 'sizer-stop'].forEach((id) => {
+      document.getElementById(id)?.addEventListener('input', () => renderPositionSizer(false));
+    });
+
     // Stock panel backdrop + escape + hashchange + Bloomberg-style keyboard shortcuts
     document.getElementById('stock-panel-backdrop')?.addEventListener('click', () => closeStockPanel(true));
     window.addEventListener('hashchange', handleHashRoute);
@@ -3811,6 +5179,7 @@
       if (e.key === 'Escape') {
         closeCustomizeModal();
         closeShortcutsModal();
+        closeCompareModal();
         closeStockPanel(true);
         closeFilterDrawer();
         closeMobileSidebar();
@@ -3903,6 +5272,31 @@
         return;
       }
 
+      const cmpBtn = e.target.closest('[data-toggle-compare]');
+      if (cmpBtn) {
+        toggleCompareSymbol(cmpBtn.dataset.toggleCompare, e);
+        return;
+      }
+
+      if (e.target.closest('#btn-compare-add')) {
+        const inp = document.getElementById('compare-add-input');
+        const sym = String(inp?.value || '').trim().toUpperCase();
+        if (sym && state.stockBySymbol.has(sym)) {
+          if (!state.compareList.includes(sym)) toggleCompareSymbol(sym);
+          if (inp) inp.value = '';
+        } else if (sym) {
+          showToast(`Symbol "${sym}" not found in NSE universe`);
+        }
+        return;
+      }
+
+      const cmpOpen = e.target.closest('[data-compare-open]');
+      if (cmpOpen) {
+        closeCompareModal();
+        openStockPanel(cmpOpen.dataset.compareOpen, true);
+        return;
+      }
+
       const closePanelBtn = e.target.closest('#btn-close-stock-panel');
       if (closePanelBtn) {
         closeStockPanel(true);
@@ -3942,6 +5336,10 @@
       const tfBtn = e.target.closest('[data-chart-tf]');
       if (tfBtn) {
         state.chartState.tf = tfBtn.dataset.chartTf;
+        state.chartState.dragStartIdx = null;
+        state.chartState.dragEndIdx = null;
+        state.chartState.isDragging = false;
+        state.chartState.hoverIdx = null;
         document.querySelectorAll('[data-chart-tf]').forEach((b) => {
           b.classList.toggle('btn-primary', b.dataset.chartTf === state.chartState.tf);
         });
@@ -3955,6 +5353,10 @@
         if (k === 'ema21') state.chartState.showEma21 = !state.chartState.showEma21;
         if (k === 'sma50') state.chartState.showSma50 = !state.chartState.showSma50;
         if (k === 'sma200') state.chartState.showSma200 = !state.chartState.showSma200;
+        if (k === 'volMa') state.chartState.showVolMa = !state.chartState.showVolMa;
+        if (k === 'levels') state.chartState.showLevels = !state.chartState.showLevels;
+        if (k === 'rsLine') state.chartState.showRsLine = !state.chartState.showRsLine;
+        if (k === 'rsiPane') state.chartState.showRsiPane = !state.chartState.showRsiPane;
         maBtn.classList.toggle('active');
         drawStockChart();
         return;
@@ -3965,7 +5367,12 @@
         const sym = savePanelNote.dataset.savePanelNote;
         const tag = document.getElementById('panel-note-tag')?.value || 'Watchlist';
         const body = document.getElementById('panel-note-body')?.value || '';
-        upsertNote(sym, tag, body);
+        const levels = {
+          entry: document.getElementById('panel-note-entry')?.value,
+          target: document.getElementById('panel-note-target')?.value,
+          stop: document.getElementById('panel-note-stop')?.value
+        };
+        upsertNote(sym, tag, body, levels);
         return;
       }
 
@@ -4241,6 +5648,8 @@
     applyWidgetLayout();
     initTooltips();
     bindAllEvents();
+    renderPresetTabs();
+    updateCompareBadge();
     renderWatchlist();
     renderPortfolioView();
     renderNotesView();
