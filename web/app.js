@@ -536,11 +536,15 @@
       }
 
       if (resultsRes.status === 'fulfilled' && resultsRes.value) {
-        state.results = resultsRes.value.results || { items: [] };
+        const rawResults = resultsRes.value.results || { items: [] };
+        const dedupedItems = [];
         state.resultBySymbol.clear();
-        for (const r of (state.results.items || [])) {
+        for (const r of (rawResults.items || [])) {
+          if (!r || !r.symbol || state.resultBySymbol.has(r.symbol)) continue;
           state.resultBySymbol.set(r.symbol, r);
+          dedupedItems.push(r);
         }
+        state.results = { ...rawResults, items: dedupedItems };
         state.earnings = resultsRes.value.earningsRadar?.items || [];
         state.earningsBySymbol.clear();
         for (const e of state.earnings) {
@@ -1886,10 +1890,9 @@
       return true;
     });
 
-    if (sub) sub.textContent = `${filtered.length} of ${all.length} reported NSE companies in ₹ crore`;
-
     if (filtered.length === 0) {
       grid.innerHTML = `<div class="card" style="grid-column:1/-1;text-align:center;padding:32px;color:var(--text-muted);">No quarterly results match your filters.</div>`;
+      if (sub) sub.textContent = `0 of ${all.length} reported NSE companies in ₹ crore`;
       return;
     }
 
@@ -1935,6 +1938,9 @@
         </article>
       `;
     }).join('');
+
+    const renderedCount = grid.querySelectorAll('.result-card').length;
+    if (sub) sub.textContent = `${renderedCount} of ${all.length} reported NSE companies in ₹ crore`;
   }
 
   function renderEarningsView() {
@@ -3432,6 +3438,8 @@
     }
     if (viewName === 'screener') renderScreener();
     if (viewName === 'portfolio') renderPortfolioView();
+    if (viewName === 'results') renderResultsView();
+    if (viewName === 'earnings') renderEarningsView();
     if (viewName === 'notes') renderNotesView();
     if (viewName === 'style') renderStyleGuideView();
   }
