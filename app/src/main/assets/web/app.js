@@ -134,10 +134,11 @@
     volumeMoversMode: 'gainers',
     announcementsFilter: {
       search: '',
-      sentiment: 'all',
+      sentiment: 'material', // Hide Neutral by default (shows Red flag, Bad, Good)
       type: 'all',
       cap: 'all',
-      watchlistOnly: false
+      watchlistOnly: false,
+      rangeDays: 7
     },
     detailCache: new Map(),
     historyCache: new Map(),
@@ -1168,9 +1169,42 @@
     `;
   }
 
+  const ANN_SENTIMENT_RANK = { 'Red flag': 0, Bad: 1, Good: 2, Neutral: 3 };
+
+  function sortAnnouncementItems(items) {
+    return [...items].sort((a, b) => {
+      const ra = ANN_SENTIMENT_RANK[a.sentiment] ?? 3;
+      const rb = ANN_SENTIMENT_RANK[b.sentiment] ?? 3;
+      if (ra !== rb) return ra - rb;
+      return String(b.timestampIso || '').localeCompare(String(a.timestampIso || ''));
+    });
+  }
+
+  function getIstDateIsoOffset(daysAgo = 0) {
+    const istMs = Date.now() + 5.5 * 60 * 60 * 1000 - (daysAgo * 24 * 60 * 60 * 1000);
+    const d = new Date(istMs);
+    const yyyy = d.getUTCFullYear();
+    const mm = String(d.getUTCMonth() + 1).padStart(2, '0');
+    const dd = String(d.getUTCDate()).padStart(2, '0');
+    return `${yyyy}-${mm}-${dd}`;
+  }
+
+  function formatIstLabel(val) {
+    if (!val) return '—';
+    const s = String(val).trim();
+    return /\bIST$/i.test(s) ? s : `${s} IST`;
+  }
+
   function renderAnnouncementCard(item) {
     const sentiment = item.sentiment || 'Neutral';
     const sentCls = sentiment === 'Red flag' ? 'pill pill-compact pill-warn' : 'pill pill-compact';
+    const notesList = Array.isArray(item.notes) && item.notes.length
+      ? item.notes
+      : (item.statusNote ? [item.statusNote] : []);
+    const notePills = notesList.map((n) => {
+      const isWarnNote = String(n).toLowerCase() === 'provisional';
+      return `<span class="pill pill-compact${isWarnNote ? ' pill-warn' : ''}">${esc(n)}</span>`;
+    }).join('');
     const filingLink = item.filingUrl
       ? `<a class="ann-filing-link" href="${esc(item.filingUrl)}" target="_blank" rel="noopener noreferrer"><span>Original filing PDF</span>${iconSvg('external-link', 'ic-sm')}</a>`
       : '<span class="muted">No PDF attachment</span>';
@@ -1186,6 +1220,7 @@
           <div class="ann-card-tags">
             <span class="${sentCls}">${esc(sentiment)}</span>
             <span class="pill pill-compact">${esc(item.type || 'Other')}</span>
+            ${notePills}
           </div>
         </div>
         <div class="ann-subject">${esc(item.subject || item.exchangeCategory || 'Exchange filing')}</div>
@@ -1209,17 +1244,23 @@
       return;
     }
 
+    const latestStr = formatIstLabel(ann.latestFilingDisplay || ann.asOfDisplay);
+    const checkedStr = formatIstLabel(ann.lastCheckedDisplay || ann.asOfDisplay);
     if (metaEl) {
-      metaEl.textContent = `Top ${Math.min(8, (ann.topItems || []).length)} of ${Number(ann.totalCount || 0).toLocaleString('en-IN')} filtered filings · As of ${ann.asOfDisplay || '—'} · Source: ${ann.source || 'NSE India'}`;
+      metaEl.textContent = `Top ${Math.min(8, (ann.topItems || []).length)} of ${Number(ann.totalCount || 0).toLocaleString('en-IN')} filtered filings · Latest filing: ${latestStr} · Last checked: ${checkedStr}`;
     }
 
-    const items = Array.isArray(ann.topItems) ? ann.topItems.slice(0, 8) : [];
+    const bannerHtml = ann.status === 'failed'
+      ? `<div class="ann-unavailable-banner" role="alert">${iconSvg('alert-triangle', 'ic-sm')}<span>${esc(ann.unavailableBanner || `Announcements unavailable, last updated ${formatIstLabel(ann.lastUpdatedDisplay || ann.asOfDisplay)}`)}</span></div>`
+      : '';
+
+    const items = sortAnnouncementItems(Array.isArray(ann.topItems) ? ann.topItems : []).slice(0, 8);
     if (items.length === 0) {
-      listEl.innerHTML = `<div class="card muted">No non-routine corporate announcements found for screened stocks in the latest exchange window.</div>`;
+      listEl.innerHTML = `${bannerHtml}<div class="card muted">No non-routine corporate announcements found for screened stocks in the latest exchange window.</div>`;
       return;
     }
 
-    listEl.innerHTML = items.map(renderAnnouncementCard).join('');
+    listEl.innerHTML = `${bannerHtml}${items.map(renderAnnouncementCard).join('')}`;
   }
 
   async function ensureAnnouncementsLoaded(forceReload = false) {
@@ -1247,20 +1288,45 @@
   function renderAnnouncementsView() {
     const listEl = document.getElementById('announcements-full-list');
     const subEl = document.getElementById('announcements-subtitle');
+    const tsEl = document.getElementById('ann-timestamps-line');
+    const bannerEl = document.getElementById('ann-unavailable-banner');
+    const bannerTextEl = document.getElementById('ann-unavailable-text');
     const discEl = document.getElementById('ann-disclaimer-text');
-    const wlBtn = document.getElementById('btn-ann-watchlist-only');
+    const wlChk = document.getElementById('ann-watchlist-only');
     if (!listEl) return;
 
     const af = state.announcementsFilter;
-    if (wlBtn) {
-      wlBtn.classList.toggle('btn-primary', af.watchlistOnly);
-      wlBtn.setAttribute('aria-pressed', af.watchlistOnly ? 'true' : 'false');
-    }
+    if (wlChk) wlChk.checked = Boolean(af.watchlistOnly);
+
+    // Sync date range toggle active state
+    document.querySelectorAll('#ann-date-toggle [data-ann-range]').forEach((btn) => {
+      const isAct = Number(btn.dataset.annRange) === Number(af.rangeDays);
+      btn.classList.toggle('active', isAct);
+      btn.setAttribute('aria-pressed', isAct ? 'true' : 'false');
+    });
 
     const ann = state.announcements || state.pulse?.announcements;
     if (!ann) {
       listEl.innerHTML = `<div class="card muted">Loading official NSE corporate announcements...</div>`;
       return;
+    }
+
+    if (tsEl) {
+      const latestStr = formatIstLabel(ann.latestFilingDisplay || ann.asOfDisplay);
+      const checkedStr = formatIstLabel(ann.lastCheckedDisplay || ann.asOfDisplay);
+      tsEl.textContent = `Latest filing: ${latestStr}. Last checked: ${checkedStr}`;
+    }
+
+    if (bannerEl) {
+      if (ann.status === 'failed') {
+        bannerEl.style.display = 'flex';
+        if (bannerTextEl) {
+          bannerTextEl.textContent = ann.unavailableBanner ||
+            `Announcements unavailable, last updated ${formatIstLabel(ann.lastUpdatedDisplay || ann.asOfDisplay)}`;
+        }
+      } else {
+        bannerEl.style.display = 'none';
+      }
     }
 
     if (discEl && ann.note) {
@@ -1270,25 +1336,66 @@
     const allItems = Array.isArray(ann.items) ? ann.items : (Array.isArray(ann.topItems) ? ann.topItems : []);
     const wlSet = new Set(state.watchlist);
     const q = (af.search || '').trim().toLowerCase();
+    const rangeDays = Number(af.rangeDays) || 7;
+    const minDateIso = getIstDateIsoOffset(Math.max(0, rangeDays - 1));
 
-    const filtered = allItems.filter((item) => {
-      if (af.sentiment !== 'all' && item.sentiment !== af.sentiment) return false;
+    // Base filter (all criteria except sentiment) so sentiment chips display live counts
+    const baseFiltered = allItems.filter((item) => {
+      if (item.dateIso && item.dateIso < minDateIso) return false;
       if (af.type !== 'all' && item.type !== af.type) return false;
       if (af.cap !== 'all' && item.cap !== af.cap) return false;
       if (af.watchlistOnly && !wlSet.has(item.symbol)) return false;
       if (q) {
-        const hay = `${item.symbol || ''} ${item.company || ''} ${item.subject || ''} ${item.exchangeCategory || ''} ${item.type || ''}`.toLowerCase();
+        const hay = `${item.symbol || ''} ${item.company || ''} ${item.subject || ''} ${item.exchangeCategory || ''} ${item.type || ''} ${(item.notes || []).join(' ')}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
 
+    const counts = { all: baseFiltered.length, Good: 0, Bad: 0, 'Red flag': 0, Neutral: 0 };
+    for (const it of baseFiltered) {
+      if (counts[it.sentiment] != null) counts[it.sentiment]++;
+    }
+
+    const setCount = (id, val) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = String(val);
+    };
+    setCount('ann-cnt-all', counts.all);
+    setCount('ann-cnt-good', counts.Good);
+    setCount('ann-cnt-bad', counts.Bad);
+    setCount('ann-cnt-redflag', counts['Red flag']);
+    setCount('ann-cnt-neutral', counts.Neutral);
+
+    // Update active state on sentiment chips
+    document.querySelectorAll('#ann-sentiment-chips [data-ann-sentiment]').forEach((chip) => {
+      const s = chip.dataset.annSentiment;
+      const isAct = af.sentiment === 'material'
+        ? (s === 'Good' || s === 'Bad' || s === 'Red flag')
+        : (af.sentiment === s);
+      chip.classList.toggle('active', isAct);
+      chip.setAttribute('aria-pressed', isAct ? 'true' : 'false');
+    });
+
+    // Apply sentiment filter (default 'material' hides Neutral)
+    const filtered = sortAnnouncementItems(baseFiltered.filter((item) => {
+      if (af.sentiment === 'all') return true;
+      if (af.sentiment === 'material') return item.sentiment !== 'Neutral';
+      return item.sentiment === af.sentiment;
+    }));
+
     if (subEl) {
-      subEl.textContent = `${filtered.length.toLocaleString('en-IN')} of ${allItems.length.toLocaleString('en-IN')} filtered NSE filings · As of ${ann.asOfDisplay || '—'} · Source: ${ann.source || 'NSE India'}`;
+      const modeHint = af.sentiment === 'material'
+        ? ' (Neutral hidden by default — click All or Neutral to include)'
+        : '';
+      subEl.textContent = `Showing ${filtered.length.toLocaleString('en-IN')} of ${baseFiltered.length.toLocaleString('en-IN')} filings in range${modeHint} · Source: ${ann.source || 'NSE India'}`;
     }
 
     if (filtered.length === 0) {
-      listEl.innerHTML = `<div class="card muted">No announcements match the selected filters.</div>`;
+      const hint = af.rangeDays === 1
+        ? ' Try switching to 3 days or 7 days, or click All to include Neutral filings.'
+        : (af.sentiment === 'material' ? ' Click All or Neutral to view routine Neutral filings.' : '');
+      listEl.innerHTML = `<div class="card muted">No announcements match the selected filters.${hint}</div>`;
       return;
     }
 
@@ -5840,15 +5947,35 @@
         state.announcementsFilter.type = 'all';
         state.announcementsFilter.cap = 'all';
         state.announcementsFilter.watchlistOnly = false;
+        state.announcementsFilter.rangeDays = 7;
         const searchEl = document.getElementById('ann-search');
-        const sentEl = document.getElementById('ann-sentiment-filter');
         const typeEl = document.getElementById('ann-type-filter');
         const capEl = document.getElementById('ann-cap-filter');
+        const wlChk = document.getElementById('ann-watchlist-only');
         if (searchEl) searchEl.value = sym;
-        if (sentEl) sentEl.value = 'all';
         if (typeEl) typeEl.value = 'all';
         if (capEl) capEl.value = 'all';
+        if (wlChk) wlChk.checked = false;
         switchView('announcements');
+        return;
+      }
+
+      const annChip = e.target.closest('[data-ann-sentiment]');
+      if (annChip) {
+        const clicked = annChip.dataset.annSentiment;
+        if (clicked === 'all') {
+          state.announcementsFilter.sentiment = state.announcementsFilter.sentiment === 'all' ? 'material' : 'all';
+        } else {
+          state.announcementsFilter.sentiment = state.announcementsFilter.sentiment === clicked ? 'material' : clicked;
+        }
+        renderAnnouncementsView();
+        return;
+      }
+
+      const annRangeBtn = e.target.closest('[data-ann-range]');
+      if (annRangeBtn) {
+        state.announcementsFilter.rangeDays = Number(annRangeBtn.dataset.annRange) || 7;
+        renderAnnouncementsView();
         return;
       }
 
@@ -5868,10 +5995,6 @@
       state.announcementsFilter.search = e.target.value;
       renderAnnouncementsView();
     });
-    document.getElementById('ann-sentiment-filter')?.addEventListener('change', (e) => {
-      state.announcementsFilter.sentiment = e.target.value;
-      renderAnnouncementsView();
-    });
     document.getElementById('ann-type-filter')?.addEventListener('change', (e) => {
       state.announcementsFilter.type = e.target.value;
       renderAnnouncementsView();
@@ -5880,8 +6003,8 @@
       state.announcementsFilter.cap = e.target.value;
       renderAnnouncementsView();
     });
-    document.getElementById('btn-ann-watchlist-only')?.addEventListener('click', () => {
-      state.announcementsFilter.watchlistOnly = !state.announcementsFilter.watchlistOnly;
+    document.getElementById('ann-watchlist-only')?.addEventListener('change', (e) => {
+      state.announcementsFilter.watchlistOnly = Boolean(e.target.checked);
       renderAnnouncementsView();
     });
 

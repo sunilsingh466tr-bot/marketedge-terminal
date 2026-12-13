@@ -1,0 +1,99 @@
+name: Refresh Corporate Announcements (Daily)
+
+on:
+  schedule:
+    # 06:30 IST (01:00 UTC) every day Mon-Sun
+    - cron: '0 1 * * *'
+    # 19:00 IST (13:30 UTC) every day Mon-Sun
+    - cron: '30 13 * * *'
+  workflow_dispatch:
+    inputs:
+      lookback_days:
+        description: 'Optional lookback override in days (leave blank for automatic since last run, min 72h)'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  refresh-announcements:
+    timeout-minutes: 15
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+
+      - name: Install dependencies
+        run: npm ci || npm install
+
+      - name: Lint and run regression tests
+        run: npm run lint && npm test
+
+      - name: Restore rolling 30-day announcements store cache
+        uses: actions/cache/restore@v4
+        with:
+          path: data/announcements_store.json
+          key: announcements-store-${{ github.run_id }}
+          restore-keys: |
+            announcements-store-
+
+      - name: Refresh NSE corporate announcements (preserves prices & stored filings)
+        id: refresh
+        continue-on-error: true
+        env:
+          LOOKBACK_DAYS: ${{ inputs.lookback_days }}
+        run: node scripts/update-announcements.js
+
+      - name: Save rolling 30-day announcements store cache
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: data/announcements_store.json
+          key: announcements-store-${{ github.run_id }}
+
+      - name: Verify web artifacts
+        run: |
+          test -f ./web/index.html || (echo "Missing ./web/index.html" && exit 1)
+          test -f ./web/data/pulse.json || (echo "Missing ./web/data/pulse.json" && exit 1)
+          test -f ./web/data/announcements.json || (echo "Missing ./web/data/announcements.json" && exit 1)
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v4
+        with:
+          name: github-pages
+          path: './web'
+
+      - name: Report announcements feed failure
+        if: steps.refresh.outcome == 'failure'
+        run: |
+          echo "NSE corporate announcements refresh failed; stored announcements were preserved with an unavailable banner. Failing job so the issue is visible."
+          exit 1
+
+  deploy:
+    needs: refresh-announcements
+    if: always() && (needs.refresh-announcements.result == 'success' || needs.refresh-announcements.result == 'failure')
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy updated Pages artifact
+        id: deployment
+        uses: actions/deploy-pages@v4
+        with:
+          artifact_name: github-pages

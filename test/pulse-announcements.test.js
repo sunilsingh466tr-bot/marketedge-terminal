@@ -229,12 +229,342 @@ test('announcements processor keeps screened stocks, drops routine filings, clas
   assert.equal(sebiCls.sentiment, 'Red flag');
   assert.equal(sebiCls.type, 'Regulatory or Legal');
 
-  // Direct classifier check for GST tax demand -> Bad + Regulatory or Legal
+  // Direct classifier check for GST tax demand -> Red flag (regulator action) + Regulatory or Legal
   const gstCls = classifyAnnouncement(
     'Action(s) taken or orders passed',
-    'Receipt of GST demand notice from tax authority.',
+    'Receipt of GST demand order from tax authority imposing penalty of Rs 45 lakh.',
     rules
   );
-  assert.equal(gstCls.sentiment, 'Bad');
+  assert.equal(gstCls.sentiment, 'Red flag');
   assert.equal(gstCls.type, 'Regulatory or Legal');
 });
+
+test('regression: Cupid Limited WBIDC provisional LOI (Bankim) is Good / Expansion with Provisional note', () => {
+  const rules = loadAnnouncementRules();
+  const cupidSubject =
+    'Cupid Limited has informed the Exchange about Disclosure under Regulation 30 of SEBI LODR, 2015 ' +
+    'regarding receipt of Provisional Letter of Intent (LOI) from WBIDC, Government of West Bengal ' +
+    'for the allotment of plot measuring 9.287 acres (Plot no. 82) in Rishi Bankim Shilpaudyan, ' +
+    'Naihati for setting up of an Integrated Healthcare Manufacturing Unit along with Logistics Hub.';
+
+  const res = classifyAnnouncement('General Updates', cupidSubject, rules);
+  assert.equal(res.sentiment, 'Good');
+  assert.equal(res.type, 'Expansion');
+  assert.equal(res.statusNote, 'Provisional');
+  assert.ok(res.notes.includes('Provisional'));
+
+  // Verify end-to-end processNseAnnouncements preserves statusNote and verbatim subject
+  const processed = processNseAnnouncements(
+    [{
+      symbol: 'CUPID',
+      sm_name: 'Cupid Limited',
+      desc: 'General Updates',
+      attchmntText: cupidSubject,
+      attchmntFile: 'https://nsearchives.nseindia.com/corporate/CUPID_LOI.pdf',
+      an_dt: '11-Dec-2026 19:30:52',
+      sort_date: '2026-12-11 19:30:52',
+      seq_id: 'cupid-regression-1'
+    }],
+    [{ symbol: 'CUPID', name: 'Cupid Limited', cap: 'Small-Cap', sector: 'Healthcare' }],
+    { sessionDate: '2026-12-11', rules }
+  );
+  assert.equal(processed.totalCount, 1);
+  assert.equal(processed.items[0].sentiment, 'Good');
+  assert.equal(processed.items[0].type, 'Expansion');
+  assert.equal(processed.items[0].statusNote, 'Provisional');
+  assert.equal(processed.items[0].subject, cupidSubject);
+});
+
+test('regression: Bank (ICICI/South Indian), Provisional, SRF, SANDHAR, and PATANJALI intimation vs outcome', () => {
+  const rules = loadAnnouncementRules();
+
+  // 1. Bank: ICICI Bank Reg 30 disclosure mentioning "SEBI ... of the Bank" must NOT be Red flag
+  const icici = classifyAnnouncement(
+    'General Updates',
+    'ICICI Bank Limited has informed the Exchange about disclosure under Regulation 30 of the SEBI (Listing Obligations and Disclosure Requirements) Regulations, 2015 - priced USD 60 million Senior Unsecured Floating Rate Notes under the Global Medium Term Note Programme of the Bank.',
+    rules
+  );
+  assert.equal(icici.sentiment, 'Neutral');
+  assert.equal(icici.type, 'Fund raising');
+
+  // 2. Bank: South Indian Bank Reg 30 SMP change must NOT be Red flag
+  const sib = classifyAnnouncement(
+    'Outcome of Board Meeting',
+    'The South Indian Bank Limited has informed the Exchange- Intimation under Regulation 30 of the SEBI (Listing Obligations and Disclosure Requirements) Regulations, 2015- Change in Senior Management Personnel of the Bank',
+    rules
+  );
+  assert.equal(sib.sentiment, 'Neutral');
+
+  // 3. Provisional: standalone "provisional" must NEVER trigger Red flag
+  const prov = classifyAnnouncement('General Updates', 'Provisional quarterly sales update for Q3.', rules);
+  assert.notEqual(prov.sentiment, 'Red flag');
+  assert.equal(prov.statusNote, 'Provisional');
+
+  // 4. SRF: single Independent Director resignation -> Neutral + "Read the stated reasons"
+  const srf = classifyAnnouncement(
+    'Change in Director(s)',
+    'SRF Limited has informed the Exchange regarding resignation of Mr. Arun Kumar as Independent Director of the Company with effect from December 11, 2026.',
+    rules
+  );
+  assert.equal(srf.sentiment, 'Neutral');
+  assert.equal(srf.type, 'Management or Auditor change');
+  assert.ok(srf.notes.includes('Read the stated reasons'));
+
+  // 5. SANDHAR: single Independent Director resignation -> Neutral + "Read the stated reasons"
+  const sandhar = classifyAnnouncement(
+    'Resignation',
+    'Sandhar Technologies Limited has informed the Exchange regarding resignation of Ms. Archana Capoor, Non-Executive Independent Director of the Company.',
+    rules
+  );
+  assert.equal(sandhar.sentiment, 'Neutral');
+  assert.ok(sandhar.notes.includes('Read the stated reasons'));
+
+  // 6. PATANJALI: Board meeting intimation to consider buyback -> Neutral + Upcoming + date (NOT Good!)
+  const patanjaliIntimation = classifyAnnouncement(
+    'Board Meeting Intimation',
+    'Patanjali Foods Limited has informed the Exchange that a meeting of Board of Directors of the Company is scheduled to be held on December 18, 2026 to consider and approve the proposal for buyback of equity shares and interim dividend.',
+    rules
+  );
+  assert.equal(patanjaliIntimation.sentiment, 'Neutral');
+  assert.equal(patanjaliIntimation.type, 'Results or Board meeting');
+  assert.equal(patanjaliIntimation.meetingDate, 'December 18, 2026');
+  assert.equal(patanjaliIntimation.statusNote, 'Upcoming · December 18, 2026');
+
+  // 7. Contrast: Outcome of Board Meeting approving buyback/dividend/bonus -> Good
+  const patanjaliOutcome = classifyAnnouncement(
+    'Outcome of Board Meeting',
+    'Patanjali Foods Limited has informed the Exchange about Outcome of Board Meeting held on December 18, 2026: the Board of Directors has approved buyback of equity shares worth Rs 500 crore.',
+    rules
+  );
+  assert.equal(patanjaliOutcome.sentiment, 'Good');
+
+  // 8. Settlement of litigation must NOT be tagged Bad or Red flag
+  const settle = classifyAnnouncement(
+    'Pendency of Litigation(s)/dispute(s) or the outcome impacting the Company',
+    'Lupin Limited has informed the Exchange about Settlement of Litigation.',
+    rules
+  );
+  assert.equal(settle.sentiment, 'Neutral');
+  assert.equal(settle.type, 'Regulatory or Legal');
+
+  // 9. Strong Red flag phrases must still trigger Red flag
+  assert.equal(
+    classifyAnnouncement('Updates', 'Intimation of pledge invocation of promoter shares.', rules).sentiment,
+    'Red flag'
+  );
+  assert.equal(
+    classifyAnnouncement('Updates', 'Intimation regarding delay in submission of financial results for Q3.', rules).sentiment,
+    'Red flag'
+  );
+  assert.equal(
+    classifyAnnouncement('Updates', 'Receipt of show cause notice from regulatory authority.', rules).sentiment,
+    'Red flag'
+  );
+  assert.equal(
+    classifyAnnouncement('Updates', 'Resignation of Chief Financial Officer (CFO) of the Company.', rules).sentiment,
+    'Red flag'
+  );
+  assert.equal(
+    classifyAnnouncement('Updates', 'Credit rating agency revised rating to CARE D (Issuer Not Cooperating).', rules).sentiment,
+    'Red flag'
+  );
+
+  // 10. Order value shown ONLY if explicitly present in text
+  const orderWithVal = classifyAnnouncement('Awarding of Order', 'Company has won a contract worth Rs 425 crore from NHAI.', rules);
+  assert.equal(orderWithVal.sentiment, 'Good');
+  assert.equal(orderWithVal.orderValue, 'Rs 425 crore');
+  assert.ok(orderWithVal.notes.includes('Value: Rs 425 crore'));
+
+  const orderNoVal = classifyAnnouncement('Awarding of Order', 'Company has won a contract from NHAI for highway maintenance.', rules);
+  assert.equal(orderNoVal.sentiment, 'Good');
+  assert.equal(orderNoVal.orderValue, null);
+
+  // 11. Audit regressions: CGST/Customs order -> Red flag (NOT Good); Letter of Termination -> Bad (NOT Good); NCD maturity suspension -> Neutral
+  const balkris = classifyAnnouncement(
+    'Updates',
+    "Balkrishna Industries Limited has informed the Exchange regarding 'The Company has received Order from Office of the Commissioner (Appeals), Customs, Central Excise, Service tax and CGST, Jaipur.'.",
+    rules
+  );
+  assert.equal(balkris.sentiment, 'Red flag');
+  assert.equal(balkris.type, 'Regulatory or Legal');
+
+  const sepc = classifyAnnouncement(
+    'Awarding of order(s)/contract(s)',
+    'We hereby inform the Exchange that the Company has received a Letter of Termination from Steel Authority of India Limited (SAIL). Detailed letter is enclosed.',
+    rules
+  );
+  assert.equal(sepc.sentiment, 'Bad');
+
+  const sammaan = classifyAnnouncement(
+    'Suspension of Trading',
+    'Members of the Exchange are hereby informed that the trading in Non-Convertible Debentures of Sammaan Capital Limited shall be suspended w.e.f. December 11, 2026.',
+    rules
+  );
+  assert.equal(sammaan.sentiment, 'Neutral');
+});
+
+test('two or more distinct directors resigning on the same day escalates to Red flag and sorts Red flag -> Bad -> Good -> Neutral', () => {
+  const rules = loadAnnouncementRules();
+  const universe = [
+    { symbol: 'ACME', name: 'Acme Corp', cap: 'Mid-Cap', sector: 'Industrials' },
+    { symbol: 'BETA', name: 'Beta Ltd', cap: 'Large-Cap', sector: 'IT' }
+  ];
+  const rawItems = [
+    {
+      symbol: 'BETA',
+      sm_name: 'Beta Ltd',
+      desc: 'Board Meeting Intimation',
+      attchmntText: 'Meeting of Board of Directors to be held on 19 Dec 2026 to consider unaudited financial results.',
+      an_dt: '11-Dec-2026 18:00:00',
+      sort_date: '2026-12-11 18:00:00',
+      seq_id: 's1'
+    },
+    {
+      symbol: 'BETA',
+      sm_name: 'Beta Ltd',
+      desc: 'Awarding of Order',
+      attchmntText: 'Company has won a multi-year order worth Rs 250 crore.',
+      an_dt: '11-Dec-2026 17:00:00',
+      sort_date: '2026-12-11 17:00:00',
+      seq_id: 's2'
+    },
+    {
+      symbol: 'BETA',
+      sm_name: 'Beta Ltd',
+      desc: 'Updates',
+      attchmntText: 'Fire broke out at manufacturing plant leading to temporary plant shutdown.',
+      an_dt: '11-Dec-2026 16:00:00',
+      sort_date: '2026-12-11 16:00:00',
+      seq_id: 's3'
+    },
+    {
+      symbol: 'ACME',
+      sm_name: 'Acme Corp',
+      desc: 'Resignation',
+      attchmntText: 'Intimation of resignation of Mr. Rajesh Sharma as Independent Director.',
+      an_dt: '11-Dec-2026 10:00:00',
+      sort_date: '2026-12-11 10:00:00',
+      seq_id: 's4'
+    },
+    {
+      symbol: 'ACME',
+      sm_name: 'Acme Corp',
+      desc: 'Resignation',
+      attchmntText: 'Intimation of resignation of Ms. Neha Verma as Independent Director.',
+      an_dt: '11-Dec-2026 15:00:00',
+      sort_date: '2026-12-11 15:00:00',
+      seq_id: 's5'
+    }
+  ];
+
+  const processed = processNseAnnouncements(rawItems, universe, { sessionDate: '2026-12-11', rules });
+  const acmeItems = processed.items.filter(i => i.symbol === 'ACME');
+  assert.equal(acmeItems.length, 2);
+  assert.equal(acmeItems[0].sentiment, 'Red flag');
+  assert.equal(acmeItems[1].sentiment, 'Red flag');
+  assert.equal(acmeItems[0].matchedKeyword, '2+ directors resigned on same day');
+
+  // Strict sentiment sort order: Red flag -> Bad -> Good -> Neutral, newest first within each tier
+  assert.deepEqual(
+    processed.items.map(i => `${i.sentiment}:${i.id}`),
+    ['Red flag:s5', 'Red flag:s4', 'Bad:s3', 'Good:s2', 'Neutral:s1']
+  );
+  assert.deepEqual(
+    processed.topItems.map(i => `${i.sentiment}:${i.id}`),
+    ['Red flag:s5', 'Red flag:s4', 'Bad:s3', 'Good:s2', 'Neutral:s1']
+  );
+});
+
+test('syncAnnouncementsStore merges without overwriting older items, prunes >30d, re-classifies from raw text, and preserves store on failure', async () => {
+  const fs = require('fs');
+  const os = require('os');
+  const path = require('path');
+  const { syncAnnouncementsStore } = require('../lib/announcements');
+
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'me-ann-store-'));
+  const storePath = path.join(tmpDir, 'store.json');
+  const universe = [{ symbol: 'LT', name: 'Larsen & Toubro', cap: 'Large-Cap', sector: 'Capital Goods' }];
+
+  try {
+    // Run 1: initial fetch adds 2 items (one recent, one >30d old)
+    const run1 = await syncAnnouncementsStore(universe, {
+      storePath,
+      now: new Date('2026-12-12T13:30:00.000Z'),
+      sessionDate: '2026-12-11',
+      fetchRawFn: async () => [
+        {
+          seq_id: 'id-recent',
+          symbol: 'LT',
+          sm_name: 'Larsen & Toubro',
+          desc: 'Awarding of Order',
+          attchmntText: 'Original verbatim text: won order worth Rs 1200 crore.',
+          an_dt: '11-Dec-2026 14:00:00',
+          sort_date: '2026-12-11 14:00:00'
+        },
+        {
+          seq_id: 'id-stale',
+          symbol: 'LT',
+          sm_name: 'Larsen & Toubro',
+          desc: 'General Updates',
+          attchmntText: 'Old announcement from 45 days ago.',
+          an_dt: '25-Oct-2026 10:00:00',
+          sort_date: '2026-10-25 10:00:00'
+        }
+      ]
+    });
+    assert.equal(run1.ok, true);
+    assert.equal(run1.prunedCount, 1); // >30d old pruned
+    assert.equal(run1.storeCount, 1);
+    assert.equal(run1.announcements.items[0].sentiment, 'Good');
+
+    // Run 2: same seq_id with altered text must NOT overwrite older stored item; new seq_id is appended
+    const run2 = await syncAnnouncementsStore(universe, {
+      storePath,
+      now: new Date('2026-12-13T01:00:00.000Z'),
+      sessionDate: '2026-12-11',
+      fetchRawFn: async () => [
+        {
+          seq_id: 'id-recent',
+          symbol: 'LT',
+          sm_name: 'Larsen & Toubro',
+          desc: 'Awarding of Order',
+          attchmntText: 'MUTATED TEXT THAT MUST NOT OVERWRITE',
+          an_dt: '11-Dec-2026 14:00:00',
+          sort_date: '2026-12-11 14:00:00'
+        },
+        {
+          seq_id: 'id-new',
+          symbol: 'LT',
+          sm_name: 'Larsen & Toubro',
+          desc: 'Board Meeting Intimation',
+          attchmntText: 'Meeting of Board of Directors to be held on 20 Dec 2026 to consider interim dividend.',
+          an_dt: '12-Dec-2026 18:00:00',
+          sort_date: '2026-12-12 18:00:00'
+        }
+      ]
+    });
+    assert.equal(run2.ok, true);
+    assert.equal(run2.newAddedCount, 1);
+    assert.equal(run2.storeCount, 2);
+    const preserved = run2.announcements.items.find(i => i.id === 'id-recent');
+    assert.equal(preserved.subject, 'Original verbatim text: won order worth Rs 1200 crore.');
+
+    // Run 3: NSE fetch failure preserves stored announcements and sets unavailableBanner
+    const run3 = await syncAnnouncementsStore(universe, {
+      storePath,
+      now: new Date('2026-12-13T13:30:00.000Z'),
+      sessionDate: '2026-12-11',
+      fetchRawFn: async () => {
+        throw new Error('NSE timeout 503');
+      }
+    });
+    assert.equal(run3.ok, false);
+    assert.equal(run3.announcements.status, 'failed');
+    assert.equal(run3.announcements.totalCount, 2);
+    assert.match(run3.announcements.unavailableBanner, /^Announcements unavailable, last updated /);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+

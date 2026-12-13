@@ -1,6 +1,16 @@
 {
-  "version": 1,
-  "note": "Automatic rule-based filter and classifier for official NSE corporate announcements. Labels are derived strictly from exchange category and subject text and should always be verified against the original filing.",
+  "version": 3,
+  "note": "Automatic rule-based filter and classifier for official NSE corporate announcements. Boilerplate (e.g. SEBI LODR / Regulation 30) is stripped before word-boundary matching. Labels should always be verified against the original exchange filing PDF.",
+  "boilerplatePatterns": [
+    "\\b(?:disclosure|intimation|submission|update|information)\\s+under\\s+reg(?:ulation|\\.)?\\s*30(?:\\(\\d+\\))?(?:\\s*(?:&|and|,)\\s*\\d+)*\\s+of\\s+(?:the\\s+)?sebi\\s*\\([^)]{0,90}\\)\\s*regulations,?\\s*2015(?:\\s*,?\\s*as\\s+amended)?",
+    "\\b(?:disclosure|intimation|submission)\\s+under\\s+reg(?:ulation|\\.)?\\s*30(?:\\(\\d+\\))?\\s+of\\s+(?:the\\s+)?sebi\\s+lodr(?:\\s+regulations)?,?\\s*2015",
+    "\\bsebi\\s*\\(\\s*listing\\s+obligations\\s+and\\s+disclosure\\s+requirements\\s*\\)\\s*regulations,?\\s*2015",
+    "\\bsebi\\s*\\(\\s*lodr\\s*\\)\\s*regulations,?\\s*2015",
+    "\\bsebi\\s+lodr,?\\s*2015",
+    "\\bsebi\\s+lodr\\b",
+    "\\bregulation\\s+30(?:\\(\\d+\\))?\\b",
+    "\\breg\\.\\s*30(?:\\(\\d+\\))?\\b"
+  ],
   "dropCategories": [
     "Trading Window",
     "Copy of Newspaper Publication",
@@ -20,47 +30,84 @@
     "Website"
   ],
   "dropPatterns": [
-    "trading window",
-    "prohibition of insider trading",
-    "newspaper publication",
-    "newspaper advertisement",
-    "published in newspaper",
-    "loss of share certificate",
-    "duplicate share certificate",
-    "intimation of loss of share",
-    "issuance of duplicate share",
-    "letter of confirmation",
-    "investor meet",
-    "analyst[s]?\\s*/\\s*institutional investor",
-    "schedule of analyst",
-    "earnings call",
-    "conference call",
-    "audio recording",
-    "video recording",
-    "transcript of",
-    "investor presentation",
-    "reconciliation of share capital",
-    "regulation 74\\(5\\)",
-    "reg\\.?\\s*74\\(5\\)",
-    "regulation 76",
-    "dematerialisation",
-    "esop|esos|esps|employee stock option",
-    "postal ballot",
-    "scrutinizer",
-    "voting results",
-    "e-voting",
-    "notice of (annual|extra-ordinary) general meeting",
-    "proceedings of.*agm",
-    "annual secretarial compliance",
-    "statement of deviation",
-    "registrar and share transfer agent",
-    "change in rta",
-    "change in registered office",
-    "change in email|change in website",
-    "strike off of.*subsidiary",
-    "intimation of book closure"
+    "\\btrading\\s+window\\b",
+    "\\bprohibition\\s+of\\s+insider\\s+trading\\b",
+    "\\bnewspaper\\s+publication\\b",
+    "\\bnewspaper\\s+advertisement\\b",
+    "\\bpublished\\s+in\\s+newspaper\\b",
+    "\\bloss\\s+of\\s+share\\s+certificate",
+    "\\bduplicate\\s+share\\s+certificate",
+    "\\bintimation\\s+of\\s+loss\\s+of\\s+share",
+    "\\bissuance\\s+of\\s+duplicate\\s+share",
+    "\\bletter\\s+of\\s+confirmation\\b",
+    "\\binvestor\\s+meet\\b",
+    "\\banalyst[s]?\\s*/\\s*institutional\\s+investor\\b",
+    "\\banalyst\\(s\\)\\s*/\\s*investor\\(s\\)\\s+meet\\b",
+    "\\bschedule\\s+of\\s+analyst\\b",
+    "\\bearnings\\s+call\\b",
+    "\\bconference\\s+call\\b",
+    "\\baudio\\s+recording\\b",
+    "\\bvideo\\s+recording\\b",
+    "\\btranscript\\s+of\\b",
+    "\\binvestor\\s+presentation\\b",
+    "\\breconciliation\\s+of\\s+share\\s+capital\\b",
+    "\\bregulation\\s+74\\(5\\)",
+    "\\breg\\.?\\s*74\\(5\\)",
+    "\\bregulation\\s+76\\b",
+    "\\bdematerialisation\\b",
+    "\\b(esop|esos|esps|employee\\s+stock\\s+option)\\b",
+    "\\bpostal\\s+ballot\\b",
+    "\\bscrutinizer\\b",
+    "\\bvoting\\s+results\\b",
+    "\\be-voting\\b",
+    "\\bnotice\\s+of\\s+(annual|extra-ordinary)\\s+general\\s+meeting\\b",
+    "\\bproceedings\\s+of\\b.{0,40}\\bagm\\b",
+    "\\bannual\\s+secretarial\\s+compliance\\b",
+    "\\bstatement\\s+of\\s+deviation\\b",
+    "\\bregistrar\\s+and\\s+share\\s+transfer\\s+agent\\b",
+    "\\bchange\\s+in\\s+rta\\b",
+    "\\bchange\\s+in\\s+registered\\s+office\\b",
+    "\\bchange\\s+in\\s+(email|website)\\b",
+    "\\bstrike\\s+off\\s+of\\b.{0,40}\\bsubsidiary\\b",
+    "\\bintimation\\s+of\\s+book\\s+closure\\b"
+  ],
+  "provisionalPatterns": [
+    "\\bprovisional\\b",
+    "\\bletter\\s+of\\s+intent\\b",
+    "\\bloi\\b"
+  ],
+  "upcomingBoardMeetingPatterns": [
+    "\\bintimation\\s+of\\s+board\\s+meeting\\b",
+    "\\bboard\\s+meeting\\s+intimation\\b",
+    "\\bprior\\s+intimation\\s+of\\s+(?:the\\s+)?board\\s+meeting\\b",
+    "\\bnotice\\s+of\\s+(?:the\\s+)?board\\s+meeting\\b",
+    "\\bmeeting\\s+of\\s+(?:the\\s+)?board\\s+of\\s+directors\\b.{0,80}\\bto\\s+be\\s+held\\b",
+    "\\bboard\\s+meeting\\b.{0,50}\\bto\\s+be\\s+held\\b",
+    "\\bboard\\s+of\\s+directors\\b.{0,80}\\bscheduled\\s+to\\s+be\\s+held\\b",
+    "\\bboard\\s+meeting\\s+scheduled\\s+on\\b"
+  ],
+  "independentDirectorResignationPatterns": [
+    "\\bresignation\\s+of\\b.{0,100}\\bindependent\\s+director\\b",
+    "\\bindependent\\s+director\\b.{0,40}\\bresign(ed|ation)\\b"
+  ],
+  "directorResignationPatterns": [
+    "\\bresignation\\s+of\\b.{0,100}\\bdirector\\b",
+    "\\bdirector\\b.{0,35}\\bresign(ed|ation)\\b"
   ],
   "typeRules": [
+    {
+      "type": "Regulatory or Legal",
+      "categories": [
+        "Pendency of Litigation(s)/dispute(s) or the outcome impacting the Company",
+        "Action(s) initiated or orders passed",
+        "Action(s) taken or orders passed",
+        "Corporate Insolvency Resolution Process",
+        "Fraud/defaults by promoter or key managerial personnel or by Company or arrest of key managerial personnel or promoter"
+      ],
+      "patterns": [
+        "\\b(litigation|dispute|penalty|fine\\s+imposed|show[- ]?cause\\s+notice|sebi\\s+(adjudication\\s+)?order|income\\s+tax|gst\\s+(demand|order|notice|authority|search|survey)|cgst|sgst|igst|central\\s+excise|goods\\s+and\\s+services\\s+tax|customs|enforcement\\s+directorate|search\\s+and\\s+seizure|insolvency|cirp|nclt|nclat|usfda|fda\\s+inspection|form\\s*483|warning\\s+letter|regulatory\\s+action|arbitration|court\\s+order|tribunal|default\\s+in\\s+payment|fraud|suspension\\s+of\\s+trading|debarment|winding[- ]?up)\\b"
+      ]
+    },
     {
       "type": "Order or Contract",
       "categories": [
@@ -68,7 +115,22 @@
         "Awarding of order(s)/contract(s)"
       ],
       "patterns": [
-        "bagging|bagged.{0,40}order|awarding of order|receiving of order|award of contract|letter of award|\\bloa\\b|work order|purchase order|supply contract|epc contract|order worth|order valued|new order|secured order|received order|contract worth|lowest bidder|\\bl1 bidder\\b"
+        "\\b(bagging|awarding\\s+of\\s+order|receiving\\s+of\\s+order|award\\s+of\\s+contract|letter\\s+of\\s+award|loa|work\\s+order|purchase\\s+order|supply\\s+contract|epc\\s+contract|order\\s+worth|order\\s+valued|new\\s+order|secured\\s+order|contract\\s+worth|lowest\\s+bidder|l1\\s+bidder)\\b",
+        "\\b(bagged|bags|won)\\b.{0,40}\\b(order|contract)\\b",
+        "\\breceived\\s+(?:an?\\s+)?(?:purchase|work|supply|epc|export|domestic|commercial|new|large)?\\s*order\\s+(?:worth|valued|for|from\\s+(?!office\\s+of|the\\s+commissioner|commissioner|deputy\\s+commissioner|assistant\\s+commissioner|customs|cgst|gst|income\\s+tax|sebi|rbi|court|tribunal))\\b"
+      ]
+    },
+    {
+      "type": "Expansion",
+      "categories": [
+        "Capacity addition",
+        "Product Launch"
+      ],
+      "patterns": [
+        "\\ballotment\\s+of\\s+(?:a\\s+)?(plot|land)\\b",
+        "\\bletter\\s+of\\s+intent\\b.{0,180}\\bsetting\\s+up\\b.{0,100}\\b(unit|plant|facility|factory|hub)\\b",
+        "\\bsetting\\s+up\\b.{0,80}\\b(manufacturing\\s+unit|unit|plant|facility|factory|logistics\\s+hub)\\b",
+        "\\b(capacity\\s+(addition|expansion)|new\\s+(plant|facility|factory|manufacturing\\s+unit|manufacturing\\s+facility)|commercial\\s+production|commenced\\s+(commercial\\s+)?production|commissioned|commissioning\\s+of|greenfield|brownfield|capex|capital\\s+expenditure|product\\s+launch|usfda\\s+approval|anda\\s+approval|patent\\s+granted|dcgi\\s+approval)\\b"
       ]
     },
     {
@@ -81,7 +143,7 @@
         "Amalgamation/Merger"
       ],
       "patterns": [
-        "acqui(re|sition)|merger|amalgamation|demerger|scheme of arrangement|joint venture|\\bjv\\b|memorandum of understanding|\\bmou\\b|strategic alliance|strategic partnership|divestment|disposal of|sale of stake|share purchase agreement|business transfer agreement|slump sale|takeover|open offer"
+        "\\b(acquisition|acquired|merger|amalgamation|demerger|scheme\\s+of\\s+arrangement|joint\\s+venture|jv|memorandum\\s+of\\s+understanding|mou|strategic\\s+alliance|strategic\\s+partnership|divestment|disposal\\s+of|sale\\s+of\\s+stake|share\\s+purchase\\s+agreement|business\\s+transfer\\s+agreement|slump\\s+sale|takeover|open\\s+offer)\\b"
       ]
     },
     {
@@ -94,13 +156,14 @@
         "Allotment of Securities"
       ],
       "patterns": [
-        "fund\\s*rais|qualified institutional placement|\\bqip\\b|preferential (issue|allotment)|rights issue|non-convertible debenture|\\bncd\\b|commercial paper|external commercial borrowing|\\becb\\b|debentures|warrants|allotment of equity|fpo|follow-on public"
+        "\\b(fund\\s+raising|raising\\s+of\\s+funds|qualified\\s+institutional\\s+placement|qip|preferential\\s+(issue|allotment)|rights\\s+issue|non-convertible\\s+debentures?|ncd|commercial\\s+paper|external\\s+commercial\\s+borrowings?|ecb|debentures|warrants|allotment\\s+of\\s+(equity|securities|shares)|fpo|follow-on\\s+public|medium\\s+term\\s+note|floating\\s+rate\\s+notes)\\b"
       ]
     },
     {
       "type": "Management or Auditor change",
       "categories": [
         "Resignation of Director/KMP/SMP",
+        "Resignation of Statutory Auditor",
         "Resignation",
         "Appointment",
         "Change in Management",
@@ -109,7 +172,7 @@
         "Change in Auditors"
       ],
       "patterns": [
-        "resignation of|appointment of|cessation of|change in (director|management|auditor|key managerial|kmp|senior management|chief financial|chief executive|managing director|company secretary)|statutory auditor|secretarial auditor|\\bcfo\\b|\\bceo\\b|\\bmd\\b"
+        "\\b(resignation\\s+of|appointment\\s+of|cessation\\s+of|change\\s+in\\s+(director|management|auditor|key\\s+managerial|kmp|senior\\s+management|chief\\s+financial|chief\\s+executive|managing\\s+director|company\\s+secretary)|statutory\\s+auditor|secretarial\\s+auditor)\\b"
       ]
     },
     {
@@ -118,20 +181,7 @@
         "Credit Rating"
       ],
       "patterns": [
-        "credit rating|crisil|icra|care ratings|india ratings|fitch|moody|s&p global|brickwork|acuite|infomerics|rating reaffirmed|rating upgraded|rating downgraded|outlook revised"
-      ]
-    },
-    {
-      "type": "Regulatory or Legal",
-      "categories": [
-        "Pendency of Litigation(s)/dispute(s) or the outcome impacting the Company",
-        "Action(s) initiated or orders passed",
-        "Action(s) taken or orders passed",
-        "Corporate Insolvency Resolution Process",
-        "Fraud/defaults by promoter or key managerial personnel or by Company or arrest of key managerial personnel or promoter"
-      ],
-      "patterns": [
-        "litigation|dispute|penalty|fine imposed|show cause|sebi order|income tax|gst (demand|order|notice)|customs|enforcement directorate|search and seizure|raid|insolvency|\\bcirp\\b|\\bnclt\\b|usfda|fda inspection|form 483|warning letter|regulatory action|arbitration|court order|tribunal|default in payment|fraud|suspension|debarment"
+        "\\b(credit\\s+rating|crisil|icra|care\\s+ratings|india\\s+ratings|fitch|moody|s&p\\s+global|brickwork|acuite|infomerics|rating\\s+reaffirmed|rating\\s+upgraded|rating\\s+downgraded|outlook\\s+revised)\\b"
       ]
     },
     {
@@ -145,17 +195,7 @@
         "Record Date"
       ],
       "patterns": [
-        "dividend|bonus (issue|share)|sub-division|stock split|buy[- ]?back|capital reduction|special dividend|interim dividend|final dividend"
-      ]
-    },
-    {
-      "type": "Expansion",
-      "categories": [
-        "Capacity addition",
-        "Product Launch"
-      ],
-      "patterns": [
-        "capacity (addition|expansion)|new (plant|facility|factory|unit|manufacturing)|commercial production|commenced production|commissioned|greenfield|brownfield|capex|capital expenditure|product launch|launched|usfda approval|anda approval|patent granted|dcgi approval"
+        "\\b(dividend|bonus\\s+(issue|shares?)|sub-division|stock\\s+split|buy[- ]?back|capital\\s+reduction|special\\s+dividend|interim\\s+dividend|final\\s+dividend)\\b"
       ]
     },
     {
@@ -168,7 +208,7 @@
         "Integrated Filing- Financials"
       ],
       "patterns": [
-        "financial result|unaudited financial|audited financial|outcome of board meeting|board meeting|quarterly result|half[- ]?yearly result|annual result|business update|monthly sales|operational update|production update"
+        "\\b(financial\\s+results?|unaudited\\s+financial|audited\\s+financial|outcome\\s+of\\s+board\\s+meeting|board\\s+meeting|quarterly\\s+results?|half[- ]?yearly\\s+results?|annual\\s+results?|business\\s+update|monthly\\s+sales|operational\\s+update|production\\s+update)\\b"
       ]
     }
   ],
@@ -177,40 +217,50 @@
       "sentiment": "Red flag",
       "priority": 1,
       "patterns": [
-        "resignation of.*(statutory auditor|auditor|cfo|chief financial|ceo|chief executive|managing director|independent director)",
-        "auditor.*resign",
-        "corporate insolvency|\\bcirp\\b|insolvency resolution",
-        "fraud|forensic audit|misappropriation|embezzlement",
-        "default in payment|loan default|payment default|rating.*\\b(d|default)\\b",
-        "search and seizure|raid|enforcement directorate|\\bed\\b.*search|arrest of",
-        "warning letter|import alert|official action indicated|\\boai\\b",
-        "debarment|debarred|suspended|suspension of trading|revocation of license",
-        "sebi.*(penalty|order|restrain|ban|show cause)"
+        "\\b(delay|extension)\\s+in\\s+(submission|filing|approval|declaration)\\s+of\\s+(financial\\s+)?results\\b",
+        "\\b(qualified\\s+opinion|adverse\\s+opinion|disclaimer\\s+of\\s+opinion|modified\\s+opinion)\\b",
+        "\\bresignation\\s+of\\b.{0,100}\\b(statutory\\s+auditor|chief\\s+financial\\s+officer|cfo|chief\\s+executive\\s+officer|ceo|managing\\s+director|company\\s+secretary)\\b",
+        "\\b(statutory\\s+auditor|chief\\s+financial\\s+officer|cfo|chief\\s+executive\\s+officer|ceo|managing\\s+director|company\\s+secretary)\\b.{0,35}\\bresign(ed|ation)\\b",
+        "\\bshow[- ]?cause\\s+notice\\b",
+        "\\b(sebi|rbi|enforcement\\s+directorate|ed|cbi|income\\s+tax|gst|cgst|sgst|igst|goods\\s+and\\s+services\\s+tax)\\b.{0,60}\\b(search|survey|raid|demand\\s+order|demand\\s+notice|demand|penalty|fine\\s+imposed|restraint|restraining\\s+order|debarment|adjudication\\s+order|enforcement\\s+action)\\b",
+        "\\b(search\\s+and\\s+seizure|income\\s+tax\\s+(search|survey|raid)|gst\\s+(search|survey|raid|demand|demand\\s+order))\\b",
+        "\\border\\s+(?:from|passed\\s+by)\\s+(?:the\\s+)?[^.]{0,90}\\b(gst|cgst|sgst|igst|goods\\s+and\\s+services\\s+tax|central\\s+excise|customs|income\\s+tax|sebi|rbi|enforcement\\s+directorate|cbi)\\b",
+        "\\bpenalty\\s+(?:imposed|levied|paid)\\b.{0,60}\\b(sebi|rbi|gst|cgst|income\\s+tax|non-compliance|exchange|authority)\\b",
+        "\\b(default\\s+in\\s+payment|payment\\s+default|loan\\s+default|debt\\s+default|default\\s+on\\s+(loans?|debentures?|ncds?|interest|principal|borrowings?)|one[- ]?time\\s+settlement)\\b",
+        "\\b(invocation\\s+of\\s+pledge|pledge\\s+invocation|pledged\\s+shares\\s+invoked)\\b",
+        "\\b(corporate\\s+insolvency\\s+resolution\\s+process|insolvency\\s+proceedings|insolvency\\s+petition|cirp|winding[- ]?up\\s+petition|liquidation\\s+order)\\b",
+        "\\b(forensic\\s+audit|financial\\s+fraud|accounting\\s+fraud|fraud\\s+(detected|reported|by)|misappropriation\\s+of\\s+funds|embezzlement|whistle[- ]?blower\\s+complaint)\\b",
+        "\\b(issuer\\s+not\\s+cooperating|rating\\s+[^.]{0,30}\\bdefault\\b)\\b",
+        "\\b(usfda\\s+(warning\\s+letter|import\\s+alert|official\\s+action\\s+indicated)|warning\\s+letter\\s+from\\s+(us)?fda|import\\s+alert)\\b",
+        "\\b(suspension\\s+of\\s+trading\\s+in\\s+(?:the\\s+)?equity|debarred\\s+(by|from)|debarment\\s+(order|by|from))\\b"
       ]
     },
     {
       "sentiment": "Bad",
       "priority": 2,
       "patterns": [
-        "downgrad|negative outlook|rating watch with negative",
-        "penalty|fine imposed|tax demand|gst demand|show cause notice|adverse order|action\\(s\\) taken or orders passed|action\\(s\\) initiated",
-        "pendency of litigation|litigation\\(s\\)/dispute",
-        "cancellation of order|termination of contract|contract terminated",
-        "fire incident|plant shutdown|temporary closure|strike|lockout|accident at",
-        "form 483|observations.*usfda",
-        "resignation of"
+        "\\b(order\\s+cancelled|cancellation\\s+of\\s+(?:the\\s+)?(order|contract)|termination\\s+of\\s+(?:the\\s+)?(order|contract|agreement|work)|contract\\s+terminated|letter\\s+of\\s+termination)\\b",
+        "\\b(rating\\s+downgrad(e|ed)|credit\\s+rating\\s+downgrad(e|ed)|downgraded\\s+[^.]{0,30}\\brating\\b|negative\\s+outlook|outlook\\s+revised\\s+to\\s+negative|rating\\s+watch\\s+with\\s+negative)\\b",
+        "\\b(fire\\s+incident|industrial\\s+accident|accident\\s+at\\s+(plant|factory|unit|facility)|plant\\s+shutdown|factory\\s+shutdown|temporary\\s+closure\\s+of\\s+(plant|unit|facility)|strikes?\\/lockouts?\\/disturbances?|labour\\s+strike|worker\\s+strike|lockout\\s+at)\\b",
+        "\\b(cyber\\s*(security)?\\s+(incident|attack|breach|update)|ransomware|data\\s+breach|unauthorized\\s+access|information\\s+security\\s+incident)\\b",
+        "\\b((license|licence)\\s+(cancelled|canceled|suspended|revoked)|cancellation\\s+of\\s+(license|licence)|suspension\\s+of\\s+(license|licence)|revocation\\s+of\\s+(license|licence))\\b",
+        "\\b(adverse\\s+(court\\s+)?order|adverse\\s+arbitral\\s+award|invocation\\s+of\\s+arbitration|usfda\\s+form\\s*483|form\\s*483\\s+(with\\s+\\d+\\s+)?observations)\\b"
       ]
     },
     {
       "sentiment": "Good",
       "priority": 3,
       "patterns": [
-        "bagging|bagged.{0,40}order|awarding of order|receiving of order|award of contract|letter of award|\\bloa\\b|work order|secured order|received order|lowest bidder|\\bl1 bidder\\b",
-        "rating upgrad|upgraded.*rating|positive outlook",
-        "usfda approval|final approval.*usfda|anda approval|patent granted|regulatory approval|ec approval|environmental clearance",
-        "commenced commercial production|commissioned|capacity expansion|capacity addition|new manufacturing facility|new plant",
-        "buy[- ]?back|bonus (issue|share)|special dividend|interim dividend|final dividend|recommended dividend",
-        "acquisition of|strategic partnership|joint venture|entered into.*agreement|signed.*mou"
+        "\\b(bagging|awarding\\s+of\\s+order|receiving\\s+of\\s+order|award\\s+of\\s+contract|letter\\s+of\\s+award|loa|work\\s+order|secured\\s+order|lowest\\s+bidder|l1\\s+bidder)\\b",
+        "\\b(bagged|bags|won)\\b.{0,40}\\b(order|contract)\\b",
+        "\\breceived\\s+(?:an?\\s+)?(?:purchase|work|supply|epc|export|domestic|commercial|new|large)?\\s*order\\s+(?:worth|valued|for|from\\s+(?!office\\s+of|the\\s+commissioner|commissioner|deputy\\s+commissioner|assistant\\s+commissioner|customs|cgst|gst|income\\s+tax|sebi|rbi|court|tribunal))\\b",
+        "\\b(completion\\s+of\\s+acquisition|completed\\s+(?:the\\s+)?acquisition|acquisition\\s+completed|has\\s+completed\\s+acquisition)\\b",
+        "\\b(commenced\\s+(commercial\\s+)?production|commencement\\s+of\\s+(commercial\\s+)?production|commissioned|commissioning\\s+of|capacity\\s+(expansion|addition)|allotment\\s+of\\s+(?:a\\s+)?(plot|land))\\b",
+        "\\bletter\\s+of\\s+intent\\b.{0,180}\\bsetting\\s+up\\b.{0,100}\\b(unit|plant|facility|factory|hub)\\b",
+        "\\bsetting\\s+up\\b.{0,80}\\b(manufacturing\\s+unit|plant|facility|factory|logistics\\s+hub)\\b",
+        "\\b(approved|declared|recommended)\\b.{0,60}\\b((interim|final|special)\\s+dividend|dividend\\s+of|bonus\\s+(issue|shares?)|buy[- ]?back)\\b",
+        "\\boutcome\\s+of\\s+board\\s+meeting\\b.{0,120}\\bapproved\\b.{0,80}\\b(dividend|bonus|buy[- ]?back|acquisition|fund\\s+raising|raising\\s+of\\s+funds|qip|preferential\\s+issue|rights\\s+issue)\\b",
+        "\\b(rating\\s+upgrad(e|ed)|credit\\s+rating\\s+upgrad(e|ed)|upgraded\\s+[^.]{0,30}\\brating\\b|outlook\\s+revised\\s+to\\s+positive|positive\\s+outlook)\\b"
       ]
     }
   ]

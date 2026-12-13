@@ -2592,17 +2592,129 @@ textarea.input-ctrl { resize: vertical; min-height: 96px; }
   border-color: var(--accent);
 }
 
-.ann-filters-bar {
+.ann-timestamps-line {
+  margin-top: 2px;
+}
+
+.ann-unavailable-banner {
   display: flex;
   align-items: center;
   gap: var(--s1);
+  padding: 10px var(--s2);
+  margin-bottom: var(--s2);
+  border: 1px solid var(--warn);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--warn);
+  font-size: var(--text-meta);
+  font-weight: 500;
+}
+
+.ann-filter-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: var(--s2);
+  padding: 10px 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.ann-sentiment-chips {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.ann-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 11px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: var(--text-meta);
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 0.15s, color 0.15s, background 0.15s;
+}
+
+.ann-chip:hover {
+  border-color: var(--text-muted);
+  color: var(--text);
+}
+
+.ann-chip.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+}
+
+.ann-chip.ann-chip-warn {
+  border-color: var(--warn);
+  color: var(--warn);
+}
+
+.ann-chip.ann-chip-warn.active {
+  background: var(--warn);
+  border-color: var(--warn);
+  color: var(--on-accent);
+}
+
+.ann-filter-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   flex-wrap: wrap;
 }
 
 .ann-select {
   width: auto;
-  height: 36px;
+  height: 32px;
   padding: 0 10px;
+  font-size: var(--text-meta);
+}
+
+.ann-wl-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  color: var(--text);
+  font-size: var(--text-meta);
+  font-weight: 500;
+  cursor: pointer;
+  user-select: none;
+  white-space: nowrap;
+}
+
+.ann-wl-check input[type="checkbox"] {
+  accent-color: var(--accent);
+  width: 14px;
+  height: 14px;
+  margin: 0;
+}
+
+.ann-date-toggle .seg-btn {
+  height: 32px;
+  padding: 0 10px;
+}
+
+.ann-search-field {
+  width: 200px;
+  height: 32px;
 }
 
 .announcements-list {
@@ -2691,5 +2803,6 @@ textarea.input-ctrl { resize: vertical; min-height: 96px; }
   border-color: var(--warn);
   color: var(--warn);
 }
+
 
 
