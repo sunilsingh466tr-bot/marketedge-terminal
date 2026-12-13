@@ -1,0 +1,20 @@
+name: Test NSE & BSE Announcements Feeds (Temporary)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+
+      - name: Probe official NSE and BSE announcement feeds
+        run: node scripts/test-announcements.js

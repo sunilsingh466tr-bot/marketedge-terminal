@@ -2,14 +2,10 @@ name: Build and Deploy to GitHub Pages
 
 on:
   schedule:
-    # 16:30 IST (11:00 UTC) Mon-Fri — first post-close EOD run
-    - cron: '0 11 * * 1-5'
-    # 18:30 IST (13:00 UTC) Mon-Fri — second post-close EOD run
-    - cron: '0 13 * * 1-5'
-    # 21:00 IST (15:30 UTC) Mon-Fri — late evening EOD catch-up run
-    - cron: '30 15 * * 1-5'
-    # 08:00 IST (02:30 UTC) Mon-Sat — morning catch-up run before market open
-    - cron: '30 2 * * 1-6'
+    # 06:30 IST (01:00 UTC) Mon-Sat — morning pre-market build & corporate announcements refresh
+    - cron: '0 1 * * 1-6'
+    # 19:00 IST (13:30 UTC) Mon-Fri — post-close EOD & corporate announcements refresh
+    - cron: '30 13 * * 1-5'
   push:
     branches:
       - main
@@ -53,6 +49,8 @@ jobs:
         run: |
           test -f ./web/index.html || (echo "Missing ./web/index.html" && exit 1)
           test -f ./web/data/market.json || (echo "Missing ./web/data/market.json" && exit 1)
+          test -f ./web/data/pulse.json || (echo "Missing ./web/data/pulse.json" && exit 1)
+          test -f ./web/data/announcements.json || (echo "Missing ./web/data/announcements.json" && exit 1)
           ls -la ./web
 
       - name: Configure GitHub Pages

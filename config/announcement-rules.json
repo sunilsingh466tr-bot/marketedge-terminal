@@ -1,0 +1,217 @@
+{
+  "version": 1,
+  "note": "Automatic rule-based filter and classifier for official NSE corporate announcements. Labels are derived strictly from exchange category and subject text and should always be verified against the original filing.",
+  "dropCategories": [
+    "Trading Window",
+    "Copy of Newspaper Publication",
+    "Loss of Share Certificates",
+    "Issue of Duplicate Share Certificate",
+    "Analysts/Institutional Investor Meet/Con. Call Updates",
+    "Investor Presentation",
+    "ESOP/ESOS/ESPS",
+    "Shareholders meeting",
+    "Postal Ballot",
+    "E-Voting",
+    "Book Closure",
+    "Reconciliation of Share Capital Audit Report",
+    "Statement of Investor Complaints",
+    "Certificate under SEBI (Depositories and Participants) Regulations, 2018",
+    "Annual Report",
+    "Website"
+  ],
+  "dropPatterns": [
+    "trading window",
+    "prohibition of insider trading",
+    "newspaper publication",
+    "newspaper advertisement",
+    "published in newspaper",
+    "loss of share certificate",
+    "duplicate share certificate",
+    "intimation of loss of share",
+    "issuance of duplicate share",
+    "letter of confirmation",
+    "investor meet",
+    "analyst[s]?\\s*/\\s*institutional investor",
+    "schedule of analyst",
+    "earnings call",
+    "conference call",
+    "audio recording",
+    "video recording",
+    "transcript of",
+    "investor presentation",
+    "reconciliation of share capital",
+    "regulation 74\\(5\\)",
+    "reg\\.?\\s*74\\(5\\)",
+    "regulation 76",
+    "dematerialisation",
+    "esop|esos|esps|employee stock option",
+    "postal ballot",
+    "scrutinizer",
+    "voting results",
+    "e-voting",
+    "notice of (annual|extra-ordinary) general meeting",
+    "proceedings of.*agm",
+    "annual secretarial compliance",
+    "statement of deviation",
+    "registrar and share transfer agent",
+    "change in rta",
+    "change in registered office",
+    "change in email|change in website",
+    "strike off of.*subsidiary",
+    "intimation of book closure"
+  ],
+  "typeRules": [
+    {
+      "type": "Order or Contract",
+      "categories": [
+        "Bagging/Receiving of orders/contracts",
+        "Awarding of order(s)/contract(s)"
+      ],
+      "patterns": [
+        "bagging|bagged.{0,40}order|awarding of order|receiving of order|award of contract|letter of award|\\bloa\\b|work order|purchase order|supply contract|epc contract|order worth|order valued|new order|secured order|received order|contract worth|lowest bidder|\\bl1 bidder\\b"
+      ]
+    },
+    {
+      "type": "Acquisition or Deal",
+      "categories": [
+        "Acquisition",
+        "Sale or Disposal",
+        "Joint Venture",
+        "Scheme of Arrangement",
+        "Amalgamation/Merger"
+      ],
+      "patterns": [
+        "acqui(re|sition)|merger|amalgamation|demerger|scheme of arrangement|joint venture|\\bjv\\b|memorandum of understanding|\\bmou\\b|strategic alliance|strategic partnership|divestment|disposal of|sale of stake|share purchase agreement|business transfer agreement|slump sale|takeover|open offer"
+      ]
+    },
+    {
+      "type": "Fund raising",
+      "categories": [
+        "Raising of Funds",
+        "Qualified Institutional Placement",
+        "Preferential Issue",
+        "Rights Issue",
+        "Allotment of Securities"
+      ],
+      "patterns": [
+        "fund\\s*rais|qualified institutional placement|\\bqip\\b|preferential (issue|allotment)|rights issue|non-convertible debenture|\\bncd\\b|commercial paper|external commercial borrowing|\\becb\\b|debentures|warrants|allotment of equity|fpo|follow-on public"
+      ]
+    },
+    {
+      "type": "Management or Auditor change",
+      "categories": [
+        "Resignation of Director/KMP/SMP",
+        "Resignation",
+        "Appointment",
+        "Change in Management",
+        "Change in Director(s)",
+        "Cessation",
+        "Change in Auditors"
+      ],
+      "patterns": [
+        "resignation of|appointment of|cessation of|change in (director|management|auditor|key managerial|kmp|senior management|chief financial|chief executive|managing director|company secretary)|statutory auditor|secretarial auditor|\\bcfo\\b|\\bceo\\b|\\bmd\\b"
+      ]
+    },
+    {
+      "type": "Rating",
+      "categories": [
+        "Credit Rating"
+      ],
+      "patterns": [
+        "credit rating|crisil|icra|care ratings|india ratings|fitch|moody|s&p global|brickwork|acuite|infomerics|rating reaffirmed|rating upgraded|rating downgraded|outlook revised"
+      ]
+    },
+    {
+      "type": "Regulatory or Legal",
+      "categories": [
+        "Pendency of Litigation(s)/dispute(s) or the outcome impacting the Company",
+        "Action(s) initiated or orders passed",
+        "Action(s) taken or orders passed",
+        "Corporate Insolvency Resolution Process",
+        "Fraud/defaults by promoter or key managerial personnel or by Company or arrest of key managerial personnel or promoter"
+      ],
+      "patterns": [
+        "litigation|dispute|penalty|fine imposed|show cause|sebi order|income tax|gst (demand|order|notice)|customs|enforcement directorate|search and seizure|raid|insolvency|\\bcirp\\b|\\bnclt\\b|usfda|fda inspection|form 483|warning letter|regulatory action|arbitration|court order|tribunal|default in payment|fraud|suspension|debarment"
+      ]
+    },
+    {
+      "type": "Corporate action",
+      "categories": [
+        "Dividend",
+        "Bonus",
+        "Stock Split",
+        "Buyback",
+        "Closure of Buy Back",
+        "Record Date"
+      ],
+      "patterns": [
+        "dividend|bonus (issue|share)|sub-division|stock split|buy[- ]?back|capital reduction|special dividend|interim dividend|final dividend"
+      ]
+    },
+    {
+      "type": "Expansion",
+      "categories": [
+        "Capacity addition",
+        "Product Launch"
+      ],
+      "patterns": [
+        "capacity (addition|expansion)|new (plant|facility|factory|unit|manufacturing)|commercial production|commenced production|commissioned|greenfield|brownfield|capex|capital expenditure|product launch|launched|usfda approval|anda approval|patent granted|dcgi approval"
+      ]
+    },
+    {
+      "type": "Results or Board meeting",
+      "categories": [
+        "Outcome of Board Meeting",
+        "Financial Results",
+        "Clarification - Financial Results",
+        "Board Meeting Intimation",
+        "Integrated Filing- Financials"
+      ],
+      "patterns": [
+        "financial result|unaudited financial|audited financial|outcome of board meeting|board meeting|quarterly result|half[- ]?yearly result|annual result|business update|monthly sales|operational update|production update"
+      ]
+    }
+  ],
+  "sentimentRules": [
+    {
+      "sentiment": "Red flag",
+      "priority": 1,
+      "patterns": [
+        "resignation of.*(statutory auditor|auditor|cfo|chief financial|ceo|chief executive|managing director|independent director)",
+        "auditor.*resign",
+        "corporate insolvency|\\bcirp\\b|insolvency resolution",
+        "fraud|forensic audit|misappropriation|embezzlement",
+        "default in payment|loan default|payment default|rating.*\\b(d|default)\\b",
+        "search and seizure|raid|enforcement directorate|\\bed\\b.*search|arrest of",
+        "warning letter|import alert|official action indicated|\\boai\\b",
+        "debarment|debarred|suspended|suspension of trading|revocation of license",
+        "sebi.*(penalty|order|restrain|ban|show cause)"
+      ]
+    },
+    {
+      "sentiment": "Bad",
+      "priority": 2,
+      "patterns": [
+        "downgrad|negative outlook|rating watch with negative",
+        "penalty|fine imposed|tax demand|gst demand|show cause notice|adverse order|action\\(s\\) taken or orders passed|action\\(s\\) initiated",
+        "pendency of litigation|litigation\\(s\\)/dispute",
+        "cancellation of order|termination of contract|contract terminated",
+        "fire incident|plant shutdown|temporary closure|strike|lockout|accident at",
+        "form 483|observations.*usfda",
+        "resignation of"
+      ]
+    },
+    {
+      "sentiment": "Good",
+      "priority": 3,
+      "patterns": [
+        "bagging|bagged.{0,40}order|awarding of order|receiving of order|award of contract|letter of award|\\bloa\\b|work order|secured order|received order|lowest bidder|\\bl1 bidder\\b",
+        "rating upgrad|upgraded.*rating|positive outlook",
+        "usfda approval|final approval.*usfda|anda approval|patent granted|regulatory approval|ec approval|environmental clearance",
+        "commenced commercial production|commissioned|capacity expansion|capacity addition|new manufacturing facility|new plant",
+        "buy[- ]?back|bonus (issue|share)|special dividend|interim dividend|final dividend|recommended dividend",
+        "acquisition of|strategic partnership|joint venture|entered into.*agreement|signed.*mou"
+      ]
+    }
+  ]
+}

@@ -27,6 +27,8 @@ const {
   PULSE_OUT_FILE,
   SCREENER_OUT_FILE,
   RESULTS_OUT_FILE,
+  ANNOUNCEMENTS_OUT_FILE,
+  buildCompactAnnouncementsSummary,
   syncStaticData,
   writeJsonAtomic
 } = require('../lib/staticSync');
@@ -62,6 +64,9 @@ function ensureSplitFilesFromCached(cached) {
       indices: cached.indices || [],
       fiiDii: cached.fiiDii || [],
       breadth: cached.breadth || null,
+      highsLows52W: cached.highsLows52W || null,
+      volumeMovers: cached.volumeMovers || null,
+      announcements: buildCompactAnnouncementsSummary(cached.announcements),
       sectorRotation: cached.sectorRotation || null,
       bullets: cached.bullets || []
     }, false);
@@ -93,6 +98,28 @@ function ensureSplitFilesFromCached(cached) {
       },
       results: cached.results || [],
       earningsRadar: cached.earningsRadar || []
+    }, false);
+  }
+  if (!fs.existsSync(ANNOUNCEMENTS_OUT_FILE)) {
+    writeJsonAtomic(ANNOUNCEMENTS_OUT_FILE, {
+      meta: {
+        sessionDate: cached.meta.sessionDate,
+        asOf: cached.announcements?.asOf || cached.meta.asOf,
+        asOfDisplay: cached.announcements?.asOfDisplay || cached.meta.asOfDisplay,
+        generatedAt: cached.meta.generatedAt
+      },
+      announcements: cached.announcements || {
+        asOf: cached.meta.asOf,
+        asOfDisplay: cached.meta.asOfDisplay,
+        source: 'NSE India Official Corporate Announcements API (nseindia.com)',
+        note: 'Labels are generated automatically by keyword rules and should be checked against the original exchange filing PDF.',
+        status: 'unavailable',
+        totalCount: 0,
+        sentimentCounts: { 'Red flag': 0, Bad: 0, Good: 0, Neutral: 0 },
+        symbolsWithAnnouncementToday: [],
+        topItems: [],
+        items: []
+      }
     }, false);
   }
 }

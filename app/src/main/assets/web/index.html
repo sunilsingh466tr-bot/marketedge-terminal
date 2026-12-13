@@ -60,6 +60,10 @@
           <span class="ic" data-icon="calendar"></span>
           <span>Earnings</span>
         </button>
+        <button type="button" class="nav-tab" data-view="announcements">
+          <span class="ic" data-icon="file-text"></span>
+          <span>Announcements</span>
+        </button>
         <button type="button" class="nav-tab" data-view="notes">
           <span class="ic" data-icon="bookmark"></span>
           <span>Notes</span>
@@ -231,6 +235,84 @@
                 <div class="skel skel-block"></div>
                 <div class="skel skel-block"></div>
                 <div class="skel skel-block"></div>
+              </div>
+            </div>
+
+            <!-- Widget 2B: 52-Week Highs and Lows Today -->
+            <div class="section-block" data-widget-id="highs_lows_52w">
+              <div class="section-head">
+                <div>
+                  <h2 class="section-title">
+                    <span>52-week highs and lows today</span>
+                    <button type="button" class="tip-btn" data-tip="A stock is a new 52W high if today's adjusted high exceeds the highest adjusted high of the previous 252 trading sessions; same for lows. Top 10 of each sorted by volume ratio." aria-label="About 52-week highs and lows">
+                      <span class="ic ic-sm" data-icon="info"></span>
+                    </button>
+                  </h2>
+                  <div class="section-sub num" id="hl52w-meta-line">Loading 52-week highs and lows...</div>
+                </div>
+                <span class="section-sub num" id="hl52w-screened-badge"></span>
+              </div>
+              <div class="pulse-split" id="highs-lows-52w-panel">
+                <div class="card"><div class="skel skel-block" style="height:180px;"></div></div>
+                <div class="card"><div class="skel skel-block" style="height:180px;"></div></div>
+              </div>
+            </div>
+
+            <!-- Widget 2C: Volume Movers (Gainers / Losers) -->
+            <div class="section-block" data-widget-id="volume_movers">
+              <div class="section-head">
+                <div>
+                  <h2 class="section-title">
+                    <span>Volume movers</span>
+                    <button type="button" class="tip-btn" data-tip="Stocks moving at least ±5% with volume at least 2x their 20-day average (configurable in screener-config.json). Tagged if locked at NSE circuit limits or with an exchange filing today." aria-label="About volume movers">
+                      <span class="ic ic-sm" data-icon="info"></span>
+                    </button>
+                  </h2>
+                  <div class="section-sub num" id="vol-movers-meta-line">Loading volume movers...</div>
+                </div>
+                <div class="vol-movers-controls">
+                  <div class="segmented-toggle" role="group" aria-label="Volume movers direction">
+                    <button type="button" class="seg-btn active" id="btn-vm-gainers" data-vm-mode="gainers">Gainers <span class="num" id="vm-gainers-count">0</span></button>
+                    <button type="button" class="seg-btn" id="btn-vm-losers" data-vm-mode="losers">Losers <span class="num" id="vm-losers-count">0</span></button>
+                  </div>
+                  <button type="button" class="btn btn-sm" id="btn-vm-view-all" data-screener-special="volMoversGainers">
+                    <span>View all in screener</span>
+                    <span class="ic ic-sm" data-icon="chevron-right"></span>
+                  </button>
+                </div>
+              </div>
+              <div class="table-wrap" id="volume-movers-wrap">
+                <div style="padding:16px;display:flex;flex-direction:column;gap:10px;">
+                  <div class="skel skel-line"></div>
+                  <div class="skel skel-line"></div>
+                  <div class="skel skel-line"></div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Widget 2D: Top 8 Corporate Announcements -->
+            <div class="section-block" data-widget-id="corporate_announcements">
+              <div class="section-head">
+                <div>
+                  <h2 class="section-title">
+                    <span>Corporate announcements</span>
+                    <button type="button" class="tip-btn" data-tip="Filtered official NSE corporate filings for stocks in the screened universe, excluding routine procedural notices. Subject text is shown verbatim from the exchange." aria-label="About corporate announcements">
+                      <span class="ic ic-sm" data-icon="info"></span>
+                    </button>
+                  </h2>
+                  <div class="section-sub num" id="pulse-ann-meta-line">Loading official NSE filings...</div>
+                </div>
+                <button type="button" class="btn btn-sm" id="btn-pulse-all-ann" data-jump-view="announcements">
+                  <span>View all announcements</span>
+                  <span class="ic ic-sm" data-icon="chevron-right"></span>
+                </button>
+              </div>
+              <div class="disclaimer-bar" style="margin-bottom:12px;">
+                <span class="ic" data-icon="info"></span>
+                <span>Labels are generated automatically by keyword rules and should be checked against the original exchange filing PDF.</span>
+              </div>
+              <div class="announcements-list" id="pulse-announcements-list">
+                <div class="skel skel-block" style="height:120px;"></div>
               </div>
             </div>
 
@@ -540,6 +622,66 @@
               <div class="skel skel-line"></div>
               <div class="skel skel-line"></div>
             </div>
+          </div>
+        </section>
+
+        <!-- ==============================================================
+             VIEW 4B: CORPORATE ANNOUNCEMENTS
+             ============================================================== -->
+        <section id="view-announcements" class="view-section" aria-label="Corporate announcements">
+          <div class="section-head">
+            <div>
+              <h1 class="section-title">Corporate announcements</h1>
+              <div class="section-sub num" id="announcements-subtitle">Filtered official NSE corporate filings for screened stocks</div>
+            </div>
+            <div class="ann-filters-bar">
+              <div class="search-field" style="width:200px;">
+                <span class="ic muted" data-icon="search"></span>
+                <input type="text" id="ann-search" placeholder="Search stock or filing..." autocomplete="off">
+              </div>
+              <select class="input-ctrl ann-select" id="ann-sentiment-filter" aria-label="Filter by sentiment">
+                <option value="all">All sentiments</option>
+                <option value="Red flag">Red flag</option>
+                <option value="Bad">Bad</option>
+                <option value="Good">Good</option>
+                <option value="Neutral">Neutral</option>
+              </select>
+              <select class="input-ctrl ann-select" id="ann-type-filter" aria-label="Filter by announcement type">
+                <option value="all">All types</option>
+                <option value="Order or Contract">Order or Contract</option>
+                <option value="Acquisition or Deal">Acquisition or Deal</option>
+                <option value="Fund raising">Fund raising</option>
+                <option value="Results or Board meeting">Results or Board meeting</option>
+                <option value="Management or Auditor change">Management or Auditor change</option>
+                <option value="Rating">Rating</option>
+                <option value="Regulatory or Legal">Regulatory or Legal</option>
+                <option value="Corporate action">Corporate action</option>
+                <option value="Expansion">Expansion</option>
+                <option value="Other">Other</option>
+              </select>
+              <select class="input-ctrl ann-select" id="ann-cap-filter" aria-label="Filter by cap tier">
+                <option value="all">All cap tiers</option>
+                <option value="Large-Cap">Large-Cap</option>
+                <option value="Mid-Cap">Mid-Cap</option>
+                <option value="Small-Cap">Small-Cap</option>
+                <option value="Micro-Cap">Micro-Cap</option>
+              </select>
+              <button type="button" class="btn btn-sm" id="btn-ann-watchlist-only" aria-pressed="false">
+                <span class="ic ic-sm" data-icon="star"></span>
+                <span>Watchlist only</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="disclaimer-bar" id="ann-disclaimer-bar">
+            <span class="ic" data-icon="info"></span>
+            <span id="ann-disclaimer-text">Labels are generated automatically by keyword rules and should be checked against the original exchange filing PDF. Subject text is shown verbatim from NSE.</span>
+          </div>
+
+          <div class="announcements-list" id="announcements-full-list">
+            <div class="skel skel-block" style="height:120px;"></div>
+            <div class="skel skel-block" style="height:120px;"></div>
+            <div class="skel skel-block" style="height:120px;"></div>
           </div>
         </section>
 
@@ -857,6 +999,10 @@
     <button type="button" class="mobile-nav-btn" data-view="earnings">
       <span class="ic" data-icon="calendar"></span>
       <span>Earnings</span>
+    </button>
+    <button type="button" class="mobile-nav-btn" data-view="announcements">
+      <span class="ic" data-icon="file-text"></span>
+      <span>Filings</span>
     </button>
     <button type="button" class="mobile-nav-btn" data-view="notes">
       <span class="ic" data-icon="bookmark"></span>

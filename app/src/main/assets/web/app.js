@@ -22,6 +22,7 @@
     'download': '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/>',
     'edit-3': '<path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
     'external-link': '<path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" x2="21" y1="14" y2="3"/>',
+    'file-text': '<path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/><line x1="16" x2="8" y1="13" y2="13"/><line x1="16" x2="8" y1="17" y2="17"/><line x1="10" x2="8" y1="9" y2="9"/>',
     'info': '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>',
     'layout-grid': '<rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/>',
     'moon': '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
@@ -128,6 +129,16 @@
     resultBySymbol: new Map(),
     earnings: [],
     earningsBySymbol: new Map(),
+    announcements: null,
+    announcementsLoaded: false,
+    volumeMoversMode: 'gainers',
+    announcementsFilter: {
+      search: '',
+      sentiment: 'all',
+      type: 'all',
+      cap: 'all',
+      watchlistOnly: false
+    },
     detailCache: new Map(),
     historyCache: new Map(),
     niftyBars: null,
@@ -165,6 +176,7 @@
     },
     screener: {
       preset: 'leaders',
+      specialFilter: null,
       search: '',
       rsMin: 85,
       dist52Max: 15,
@@ -591,18 +603,33 @@
             indices: fallbackMarket.indices,
             fiiDii: fallbackMarket.fiiDii,
             breadth: fallbackMarket.breadth,
+            highsLows52W: fallbackMarket.highsLows52W || null,
+            volumeMovers: fallbackMarket.volumeMovers || null,
+            announcements: fallbackMarket.announcements || null,
+            sectorRotation: fallbackMarket.sectorRotation || null,
             bullets: fallbackMarket.bullets
           };
+          if (fallbackMarket.announcements) {
+            state.announcements = fallbackMarket.announcements;
+            state.announcementsLoaded = true;
+          }
         } catch (err2) {
           renderUnavailableBanner(err2.message);
           return;
         }
       }
 
+      if (forceReload) {
+        state.announcementsLoaded = false;
+      }
+
       state.pulse = pulseData;
       renderFreshnessBar();
       renderTopbarTickers();
       renderHomepagePulse();
+      if (state.view === 'announcements') {
+        ensureAnnouncementsLoaded(forceReload);
+      }
 
       const [screenerRes, resultsRes] = await Promise.allSettled([
         fallbackMarket ? Promise.resolve({ stocks: fallbackMarket.stocks, meta: fallbackMarket.meta }) : screenerPromise,
@@ -945,8 +972,339 @@
     renderMarketHeadline();
     renderMorningBriefing();
     renderIndexCards();
+    renderHighsLows52W();
+    renderVolumeMovers();
+    renderPulseAnnouncements();
     renderBreadthPanel();
     renderFiiDiiChart();
+  }
+
+  function renderHighsLows52W() {
+    const panel = document.getElementById('highs-lows-52w-panel');
+    const metaEl = document.getElementById('hl52w-meta-line');
+    const badgeEl = document.getElementById('hl52w-screened-badge');
+    if (!panel) return;
+
+    const hl = state.pulse?.highsLows52W;
+    if (!hl) {
+      if (metaEl) metaEl.textContent = '52-week breakout summary unavailable in current snapshot.';
+      panel.innerHTML = `<div class="card" style="grid-column:1/-1;"><span class="muted">No 52-week high/low summary in this snapshot.</span></div>`;
+      return;
+    }
+
+    const screened = Number(hl.screenedCount ?? state.stocks.length ?? 0);
+    if (metaEl) {
+      metaEl.textContent = `As of ${hl.asOfDisplay || hl.sessionDate || '—'} · Source: ${hl.source || 'Yahoo Finance Adjusted OHLCV'}`;
+    }
+    if (badgeEl) {
+      badgeEl.textContent = `among ${screened.toLocaleString('en-IN')} screened stocks`;
+    }
+
+    const renderListCard = (title, count, items, specialKey, emptyLabel) => {
+      const rowsHtml = (items || []).length === 0
+        ? `<div class="muted" style="padding:12px 0;font-size:13px;">${esc(emptyLabel)}</div>`
+        : `
+          <div style="overflow-x:auto;">
+            <table class="compact-data-table">
+              <thead>
+                <tr>
+                  <th>Stock</th>
+                  <th class="num-col">Price</th>
+                  <th class="num-col">Change %</th>
+                  <th class="num-col">Vol ratio</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${items.map((s) => {
+                  const chgCls = (s.chgPct ?? 0) > 0 ? 'up' : (s.chgPct ?? 0) < 0 ? 'down' : 'muted';
+                  const arrow = (s.chgPct ?? 0) > 0 ? '▲ ' : (s.chgPct ?? 0) < 0 ? '▼ ' : '';
+                  const circTag = s.circuitLimit === 'UPPER'
+                    ? '<span class="pill pill-compact">UC</span>'
+                    : s.circuitLimit === 'LOWER'
+                      ? '<span class="pill pill-compact">LC</span>'
+                      : '';
+                  return `
+                    <tr data-open-stock="${esc(s.symbol)}" style="cursor:pointer;">
+                      <td>
+                        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                          <strong>${esc(s.symbol)}</strong>
+                          <span class="pill pill-compact">${esc(s.cap || '—')}</span>
+                          ${circTag}
+                        </div>
+                      </td>
+                      <td class="num-col num">${fmtPrice(s.price)}</td>
+                      <td class="num-col num ${chgCls}">${arrow}${fmtSigned(s.chgPct, 2, '%')}</td>
+                      <td class="num-col num">${s.volRatio != null ? `${Number(s.volRatio).toFixed(2)}x` : '—'}</td>
+                    </tr>
+                  `;
+                }).join('')}
+              </tbody>
+            </table>
+          </div>
+        `;
+
+      return `
+        <div class="card">
+          <div class="hl52-card-head">
+            <div class="hl52-title-row">
+              <span>${esc(title)}</span>
+              <span class="pill num">${Number(count || 0).toLocaleString('en-IN')}</span>
+            </div>
+            <button type="button" class="btn btn-sm" data-screener-special="${esc(specialKey)}">
+              <span>View all in screener</span>
+              ${iconSvg('chevron-right', 'ic-sm')}
+            </button>
+          </div>
+          ${rowsHtml}
+        </div>
+      `;
+    };
+
+    panel.innerHTML =
+      renderListCard(
+        'New 52W highs',
+        hl.highsCount,
+        hl.highs || [],
+        'new52wHigh',
+        'No screened stocks set a new 252-session adjusted high today.'
+      ) +
+      renderListCard(
+        'New 52W lows',
+        hl.lowsCount,
+        hl.lows || [],
+        'new52wLow',
+        'No screened stocks set a new 252-session adjusted low today.'
+      );
+  }
+
+  function renderVolumeMovers() {
+    const wrap = document.getElementById('volume-movers-wrap');
+    const metaEl = document.getElementById('vol-movers-meta-line');
+    const gCountEl = document.getElementById('vm-gainers-count');
+    const lCountEl = document.getElementById('vm-losers-count');
+    const btnGain = document.getElementById('btn-vm-gainers');
+    const btnLose = document.getElementById('btn-vm-losers');
+    const btnAll = document.getElementById('btn-vm-view-all');
+    if (!wrap) return;
+
+    const vm = state.pulse?.volumeMovers;
+    if (!vm) {
+      if (metaEl) metaEl.textContent = 'Volume movers summary unavailable in current snapshot.';
+      wrap.innerHTML = `<div style="padding:16px;" class="muted">No volume movers data in this snapshot.</div>`;
+      return;
+    }
+
+    const mode = state.volumeMoversMode === 'losers' ? 'losers' : 'gainers';
+    const minChg = vm.thresholds?.minChgPct ?? 5;
+    const minVol = vm.thresholds?.minVolRatio ?? 2;
+
+    if (metaEl) {
+      const ruleTxt = mode === 'gainers'
+        ? `Day move ≥ +${minChg}% & vol ≥ ${minVol}x 20D avg`
+        : `Day move ≤ -${minChg}% & vol ≥ ${minVol}x 20D avg`;
+      metaEl.textContent = `${ruleTxt} · As of ${vm.asOfDisplay || vm.sessionDate || '—'} · Source: ${vm.source || 'Yahoo Finance OHLCV'}`;
+    }
+    if (gCountEl) gCountEl.textContent = String(vm.gainersCount ?? 0);
+    if (lCountEl) lCountEl.textContent = String(vm.losersCount ?? 0);
+    if (btnGain) btnGain.classList.toggle('active', mode === 'gainers');
+    if (btnLose) btnLose.classList.toggle('active', mode === 'losers');
+    if (btnAll) {
+      btnAll.dataset.screenerSpecial = mode === 'gainers' ? 'volMoversGainers' : 'volMoversLosers';
+    }
+
+    const todayAnnSet = new Set(state.pulse?.announcements?.symbolsWithAnnouncementToday || []);
+    const rows = mode === 'gainers' ? (vm.gainers || []) : (vm.losers || []);
+    if (rows.length === 0) {
+      wrap.innerHTML = `<div style="padding:18px;" class="muted">No screened stocks met the ${mode === 'gainers' ? `≥ +${minChg}%` : `≤ -${minChg}%`} and ≥ ${minVol}x volume threshold in this session.</div>`;
+      return;
+    }
+
+    wrap.innerHTML = `
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Stock</th>
+            <th class="num-col">Price</th>
+            <th class="num-col">Change %</th>
+            <th class="num-col">Vol ratio</th>
+            <th class="num-col">Traded value</th>
+            <th>52W status</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${rows.map((s) => {
+            const chgCls = (s.chgPct ?? 0) > 0 ? 'up' : (s.chgPct ?? 0) < 0 ? 'down' : 'muted';
+            const arrow = (s.chgPct ?? 0) > 0 ? '▲ ' : (s.chgPct ?? 0) < 0 ? '▼ ' : '';
+            const circTag = s.circuitLimit === 'UPPER'
+              ? '<span class="pill pill-compact">Upper circuit</span>'
+              : s.circuitLimit === 'LOWER'
+                ? '<span class="pill pill-compact">Lower circuit</span>'
+                : '';
+            const hasAnn = Boolean(s.hasAnnouncementToday || todayAnnSet.has(s.symbol));
+            const annBtn = hasAnn
+              ? `<button type="button" class="ann-badge-btn" data-ann-symbol="${esc(s.symbol)}" title="Has official NSE corporate announcement today — view filing" aria-label="${esc(s.symbol)} has corporate announcement today">${iconSvg('file-text', 'ic-sm')}<span>Filing</span></button>`
+              : '';
+            return `
+              <tr data-open-stock="${esc(s.symbol)}">
+                <td>
+                  <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                    <strong>${esc(s.symbol)}</strong>
+                    <span class="pill pill-compact">${esc(s.cap || '—')}</span>
+                    ${circTag}
+                    ${annBtn}
+                  </div>
+                  <div class="muted" style="font-size:12px;">${esc(s.name || '')}</div>
+                </td>
+                <td class="num-col num">${fmtPrice(s.price)}</td>
+                <td class="num-col num ${chgCls}">${arrow}${fmtSigned(s.chgPct, 2, '%')}</td>
+                <td class="num-col num">${s.volRatio != null ? `${Number(s.volRatio).toFixed(2)}x` : '—'}</td>
+                <td class="num-col num">₹${fmtNum(s.tradedValCr ?? 0, 1)} Cr</td>
+                <td><span class="pill pill-compact num">${esc(s.status52W || '—')}</span></td>
+              </tr>
+            `;
+          }).join('')}
+        </tbody>
+      </table>
+    `;
+  }
+
+  function renderAnnouncementCard(item) {
+    const sentiment = item.sentiment || 'Neutral';
+    const sentCls = sentiment === 'Red flag' ? 'pill pill-compact pill-warn' : 'pill pill-compact';
+    const filingLink = item.filingUrl
+      ? `<a class="ann-filing-link" href="${esc(item.filingUrl)}" target="_blank" rel="noopener noreferrer"><span>Original filing PDF</span>${iconSvg('external-link', 'ic-sm')}</a>`
+      : '<span class="muted">No PDF attachment</span>';
+
+    return `
+      <article class="ann-card">
+        <div class="ann-card-head">
+          <div class="ann-card-company">
+            <button type="button" class="ann-symbol-btn" data-open-stock="${esc(item.symbol)}">${esc(item.symbol)}</button>
+            <span class="muted" style="font-size:13px;">${esc(item.company || '')}</span>
+            <span class="pill pill-compact">${esc(item.cap || '—')}</span>
+          </div>
+          <div class="ann-card-tags">
+            <span class="${sentCls}">${esc(sentiment)}</span>
+            <span class="pill pill-compact">${esc(item.type || 'Other')}</span>
+          </div>
+        </div>
+        <div class="ann-subject">${esc(item.subject || item.exchangeCategory || 'Exchange filing')}</div>
+        <div class="ann-card-foot">
+          <span class="num">${esc(item.time || item.dateIso || '—')}${item.exchangeCategory ? ` · ${esc(item.exchangeCategory)}` : ''}</span>
+          ${filingLink}
+        </div>
+      </article>
+    `;
+  }
+
+  function renderPulseAnnouncements() {
+    const listEl = document.getElementById('pulse-announcements-list');
+    const metaEl = document.getElementById('pulse-ann-meta-line');
+    if (!listEl) return;
+
+    const ann = state.pulse?.announcements;
+    if (!ann) {
+      if (metaEl) metaEl.textContent = 'No corporate announcements in current snapshot.';
+      listEl.innerHTML = `<div class="card muted">Corporate announcements feed unavailable in this snapshot.</div>`;
+      return;
+    }
+
+    if (metaEl) {
+      metaEl.textContent = `Top ${Math.min(8, (ann.topItems || []).length)} of ${Number(ann.totalCount || 0).toLocaleString('en-IN')} filtered filings · As of ${ann.asOfDisplay || '—'} · Source: ${ann.source || 'NSE India'}`;
+    }
+
+    const items = Array.isArray(ann.topItems) ? ann.topItems.slice(0, 8) : [];
+    if (items.length === 0) {
+      listEl.innerHTML = `<div class="card muted">No non-routine corporate announcements found for screened stocks in the latest exchange window.</div>`;
+      return;
+    }
+
+    listEl.innerHTML = items.map(renderAnnouncementCard).join('');
+  }
+
+  async function ensureAnnouncementsLoaded(forceReload = false) {
+    if (state.announcementsLoaded && state.announcements && !forceReload) {
+      renderAnnouncementsView();
+      return;
+    }
+    try {
+      const payload = await fetchJson('data/announcements.json', forceReload);
+      state.announcements = payload?.announcements || payload || null;
+      state.announcementsLoaded = true;
+    } catch (e) {
+      // Fall back to pulse topItems summary if announcements.json is unavailable
+      if (state.pulse?.announcements) {
+        state.announcements = {
+          ...state.pulse.announcements,
+          items: state.pulse.announcements.topItems || []
+        };
+      }
+      state.announcementsLoaded = true;
+    }
+    renderAnnouncementsView();
+  }
+
+  function renderAnnouncementsView() {
+    const listEl = document.getElementById('announcements-full-list');
+    const subEl = document.getElementById('announcements-subtitle');
+    const discEl = document.getElementById('ann-disclaimer-text');
+    const wlBtn = document.getElementById('btn-ann-watchlist-only');
+    if (!listEl) return;
+
+    const af = state.announcementsFilter;
+    if (wlBtn) {
+      wlBtn.classList.toggle('btn-primary', af.watchlistOnly);
+      wlBtn.setAttribute('aria-pressed', af.watchlistOnly ? 'true' : 'false');
+    }
+
+    const ann = state.announcements || state.pulse?.announcements;
+    if (!ann) {
+      listEl.innerHTML = `<div class="card muted">Loading official NSE corporate announcements...</div>`;
+      return;
+    }
+
+    if (discEl && ann.note) {
+      discEl.textContent = `${ann.note} Subject text is shown verbatim from the exchange.`;
+    }
+
+    const allItems = Array.isArray(ann.items) ? ann.items : (Array.isArray(ann.topItems) ? ann.topItems : []);
+    const wlSet = new Set(state.watchlist);
+    const q = (af.search || '').trim().toLowerCase();
+
+    const filtered = allItems.filter((item) => {
+      if (af.sentiment !== 'all' && item.sentiment !== af.sentiment) return false;
+      if (af.type !== 'all' && item.type !== af.type) return false;
+      if (af.cap !== 'all' && item.cap !== af.cap) return false;
+      if (af.watchlistOnly && !wlSet.has(item.symbol)) return false;
+      if (q) {
+        const hay = `${item.symbol || ''} ${item.company || ''} ${item.subject || ''} ${item.exchangeCategory || ''} ${item.type || ''}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    if (subEl) {
+      subEl.textContent = `${filtered.length.toLocaleString('en-IN')} of ${allItems.length.toLocaleString('en-IN')} filtered NSE filings · As of ${ann.asOfDisplay || '—'} · Source: ${ann.source || 'NSE India'}`;
+    }
+
+    if (filtered.length === 0) {
+      listEl.innerHTML = `<div class="card muted">No announcements match the selected filters.</div>`;
+      return;
+    }
+
+    listEl.innerHTML = filtered.map(renderAnnouncementCard).join('');
+  }
+
+  function applyScreenerSpecialFilter(specialKey) {
+    applyPreset('all');
+    const sc = state.screener;
+    sc.specialFilter = specialKey;
+    sc.preset = 'custom';
+    sc.sortBy = 'volRatio';
+    sc.sortDir = 'desc';
+    sc.page = 1;
+    document.querySelectorAll('#preset-tabs .preset-tab').forEach((t) => t.classList.remove('active'));
+    switchView('screener');
   }
 
   /* Bloomberg-Style Morning Briefing Desk (all 7 sections synced with Android app) */
@@ -1595,6 +1953,7 @@
     if (!p) return;
     const sc = state.screener;
     sc.preset = presetKey;
+    sc.specialFilter = null;
     sc.rsMin = p.rsMin;
     sc.dist52Max = p.dist52Max;
     sc.volMin = p.volMin;
@@ -1614,8 +1973,15 @@
   function getFilteredStocks() {
     const sc = state.screener;
     const q = sc.search.trim().toLowerCase();
+    const vmThresholds = state.pulse?.volumeMovers?.thresholds || {};
+    const minChg = Number.isFinite(Number(vmThresholds.minChgPct)) ? Number(vmThresholds.minChgPct) : 5;
+    const minVol = Number.isFinite(Number(vmThresholds.minVolRatio)) ? Number(vmThresholds.minVolRatio) : 2;
 
     return state.stocks.filter((s) => {
+      if (sc.specialFilter === 'new52wHigh' && !s.isNew52WHigh) return false;
+      if (sc.specialFilter === 'new52wLow' && !s.isNew52WLow) return false;
+      if (sc.specialFilter === 'volMoversGainers' && !((s.chgPct ?? -Infinity) >= minChg && (s.volRatio ?? 0) >= minVol)) return false;
+      if (sc.specialFilter === 'volMoversLosers' && !((s.chgPct ?? Infinity) <= -minChg && (s.volRatio ?? 0) >= minVol)) return false;
       if ((s.rs ?? 0) < sc.rsMin) return false;
       if ((s.dist52Pct ?? 100) > sc.dist52Max) return false;
       if ((s.volRatio ?? 0) < sc.volMin) return false;
@@ -1646,6 +2012,16 @@
     if (!row) return;
     const sc = state.screener;
     const chips = [];
+
+    if (sc.specialFilter === 'new52wHigh') chips.push({ key: 'specialFilter', label: 'New 52W High today' });
+    else if (sc.specialFilter === 'new52wLow') chips.push({ key: 'specialFilter', label: 'New 52W Low today' });
+    else if (sc.specialFilter === 'volMoversGainers') {
+      const t = state.pulse?.volumeMovers?.thresholds || {};
+      chips.push({ key: 'specialFilter', label: `Volume movers gainers (≥ +${t.minChgPct ?? 5}%, ≥ ${t.minVolRatio ?? 2}x vol)` });
+    } else if (sc.specialFilter === 'volMoversLosers') {
+      const t = state.pulse?.volumeMovers?.thresholds || {};
+      chips.push({ key: 'specialFilter', label: `Volume movers losers (≤ -${t.minChgPct ?? 5}%, ≥ ${t.minVolRatio ?? 2}x vol)` });
+    }
 
     if (sc.rsMin > 1) chips.push({ key: 'rsMin', label: `RS ≥ ${sc.rsMin}` });
     if (sc.dist52Max < 100) chips.push({ key: 'dist52Max', label: `Within ${sc.dist52Max}% of 52W high` });
@@ -1678,7 +2054,8 @@
 
   function removeFilterChip(key) {
     const sc = state.screener;
-    if (key === 'rsMin') sc.rsMin = 1;
+    if (key === 'specialFilter') sc.specialFilter = null;
+    else if (key === 'rsMin') sc.rsMin = 1;
     else if (key === 'dist52Max') sc.dist52Max = 100;
     else if (key === 'volMin') sc.volMin = 0;
     else if (key === 'aboveSma') sc.aboveSma = false;
@@ -4841,7 +5218,7 @@
      12. NAVIGATION, DRAWERS & EVENT DELEGATION
      ========================================================================== */
   function switchView(viewName, updateHash = true) {
-    if (!['pulse', 'screener', 'portfolio', 'results', 'earnings', 'notes', 'style'].includes(viewName)) return;
+    if (!['pulse', 'screener', 'portfolio', 'results', 'earnings', 'announcements', 'notes', 'style'].includes(viewName)) return;
     state.view = viewName;
 
     document.querySelectorAll('.view-section').forEach((sec) => {
@@ -4858,6 +5235,7 @@
     if (viewName === 'portfolio') renderPortfolioView();
     if (viewName === 'results') renderResultsView();
     if (viewName === 'earnings') renderEarningsView();
+    if (viewName === 'announcements') ensureAnnouncementsLoaded(false);
     if (viewName === 'notes') renderNotesView();
     if (viewName === 'style') renderStyleGuideView();
   }
@@ -4872,7 +5250,7 @@
     if (state.activeStockSymbol) {
       closeStockPanel(false);
     }
-    const viewMatch = /^#\/(pulse|screener|portfolio|results|earnings|notes|style)$/.exec(hash);
+    const viewMatch = /^#\/(pulse|screener|portfolio|results|earnings|announcements|notes|style)$/.exec(hash);
     if (viewMatch) {
       switchView(viewMatch[1], false);
     }
@@ -5211,6 +5589,8 @@
       } else if (e.key === '5') {
         switchView('earnings');
       } else if (e.key === '6') {
+        switchView('announcements');
+      } else if (e.key === '7') {
         switchView('notes');
       } else if (e.key.toLowerCase() === 't') {
         toggleTheme();
@@ -5438,6 +5818,40 @@
         return;
       }
 
+      const vmModeBtn = e.target.closest('[data-vm-mode]');
+      if (vmModeBtn) {
+        state.volumeMoversMode = vmModeBtn.dataset.vmMode === 'losers' ? 'losers' : 'gainers';
+        renderVolumeMovers();
+        return;
+      }
+
+      const specialScreenerBtn = e.target.closest('[data-screener-special]');
+      if (specialScreenerBtn) {
+        applyScreenerSpecialFilter(specialScreenerBtn.dataset.screenerSpecial);
+        return;
+      }
+
+      const annSymBtn = e.target.closest('[data-ann-symbol]');
+      if (annSymBtn) {
+        e.stopPropagation();
+        const sym = annSymBtn.dataset.annSymbol || '';
+        state.announcementsFilter.search = sym;
+        state.announcementsFilter.sentiment = 'all';
+        state.announcementsFilter.type = 'all';
+        state.announcementsFilter.cap = 'all';
+        state.announcementsFilter.watchlistOnly = false;
+        const searchEl = document.getElementById('ann-search');
+        const sentEl = document.getElementById('ann-sentiment-filter');
+        const typeEl = document.getElementById('ann-type-filter');
+        const capEl = document.getElementById('ann-cap-filter');
+        if (searchEl) searchEl.value = sym;
+        if (sentEl) sentEl.value = 'all';
+        if (typeEl) typeEl.value = 'all';
+        if (capEl) capEl.value = 'all';
+        switchView('announcements');
+        return;
+      }
+
       const jumpViewBtn = e.target.closest('[data-jump-view]');
       if (jumpViewBtn) {
         switchView(jumpViewBtn.dataset.jumpView);
@@ -5448,6 +5862,27 @@
       if (openStock && !e.target.closest('a') && !e.target.closest('.tip-btn')) {
         openStockPanel(openStock.dataset.openStock, true);
       }
+    });
+
+    document.getElementById('ann-search')?.addEventListener('input', (e) => {
+      state.announcementsFilter.search = e.target.value;
+      renderAnnouncementsView();
+    });
+    document.getElementById('ann-sentiment-filter')?.addEventListener('change', (e) => {
+      state.announcementsFilter.sentiment = e.target.value;
+      renderAnnouncementsView();
+    });
+    document.getElementById('ann-type-filter')?.addEventListener('change', (e) => {
+      state.announcementsFilter.type = e.target.value;
+      renderAnnouncementsView();
+    });
+    document.getElementById('ann-cap-filter')?.addEventListener('change', (e) => {
+      state.announcementsFilter.cap = e.target.value;
+      renderAnnouncementsView();
+    });
+    document.getElementById('btn-ann-watchlist-only')?.addEventListener('click', () => {
+      state.announcementsFilter.watchlistOnly = !state.announcementsFilter.watchlistOnly;
+      renderAnnouncementsView();
     });
 
     document.addEventListener('change', (e) => {
@@ -5465,6 +5900,9 @@
   const DEFAULT_WIDGETS = [
     { id: 'morning_briefing', label: 'Morning briefing desk', desc: 'Bloomberg-style outlook, sectors, flows, risks & earnings', visible: true },
     { id: 'key_indices', label: 'Key NSE indices', desc: 'Benchmark & sectoral index cards with 52W range and RSI', visible: true },
+    { id: 'highs_lows_52w', label: '52-week highs and lows', desc: 'New 252-session adjusted highs & lows sorted by volume ratio', visible: true },
+    { id: 'volume_movers', label: 'Volume movers', desc: '±5% movers with ≥2x 20-day volume, circuit & filing tags', visible: true },
+    { id: 'corporate_announcements', label: 'Corporate announcements', desc: 'Top 8 filtered NSE corporate filings with rule-based labels', visible: true },
     { id: 'breadth_flows', label: 'Breadth & FII/DII flows', desc: 'Advancers/decliners bar and diverging institutional flow chart', visible: true },
     { id: 'sector_rs', label: 'Sectors by relative strength', desc: 'Clickable sector strength chips linked to screener', visible: true },
     { id: 'rs_leaders', label: 'Relative strength leaders', desc: 'Top NSE RS leaders near 52-week highs', visible: true }
@@ -5472,7 +5910,7 @@
 
   function loadWidgetPrefs() {
     try {
-      const saved = JSON.parse(localStorage.getItem('marketedge_widgets_v1') || 'null');
+      const saved = JSON.parse(localStorage.getItem('marketedge_widgets_v2') || 'null');
       if (Array.isArray(saved) && saved.length) {
         const byId = new Map(DEFAULT_WIDGETS.map((w) => [w.id, w]));
         const merged = [];
@@ -5494,7 +5932,7 @@
 
   function saveWidgetPrefs() {
     try {
-      localStorage.setItem('marketedge_widgets_v1', JSON.stringify(widgetPrefs.map((w) => ({ id: w.id, visible: w.visible }))));
+      localStorage.setItem('marketedge_widgets_v2', JSON.stringify(widgetPrefs.map((w) => ({ id: w.id, visible: w.visible }))));
     } catch (e) {}
   }
 
@@ -5606,7 +6044,8 @@
         { key: '3', label: 'Portfolio & live PnL tracker', run: () => switchView('portfolio') },
         { key: '4', label: 'Quarterly financial results', run: () => switchView('results') },
         { key: '5', label: 'Upcoming earnings calendar', run: () => switchView('earnings') },
-        { key: '6', label: 'Research notes & theses', run: () => switchView('notes') },
+        { key: '6', label: 'Corporate announcements (NSE filings)', run: () => switchView('announcements') },
+        { key: '7', label: 'Research notes & theses', run: () => switchView('notes') },
         { key: 'T', label: 'Toggle dark / light mode', run: () => toggleTheme() },
         { key: 'W', label: 'Customize homepage widgets', run: () => openCustomizeModal() },
         { key: 'R', label: 'Refresh latest market snapshot', run: () => loadAllData(true) },

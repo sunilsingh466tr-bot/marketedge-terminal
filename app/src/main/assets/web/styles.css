@@ -1903,7 +1903,7 @@ textarea.input-ctrl { resize: vertical; min-height: 96px; }
 
   .mobile-nav {
     display: grid;
-    grid-template-columns: repeat(6, 1fr);
+    grid-template-columns: repeat(7, 1fr);
     position: fixed;
     bottom: 0;
     left: 0;
@@ -1920,8 +1920,16 @@ textarea.input-ctrl { resize: vertical; min-height: 96px; }
     align-items: center;
     justify-content: center;
     gap: 2px;
-    font-size: var(--text-meta);
+    font-size: 11px;
+    padding: 0 2px;
     color: var(--text-muted);
+    min-width: 0;
+  }
+  .mobile-nav-btn span:last-child {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 100%;
   }
   .mobile-nav-btn.active { color: var(--accent); font-weight: 600; }
 }
@@ -2501,4 +2509,187 @@ textarea.input-ctrl { resize: vertical; min-height: 96px; }
 .dma-grid {
   grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
 }
+
+/* ==========================================================================
+   52-Week Highs & Lows, Volume Movers & Corporate Announcements
+   ========================================================================== */
+.hl52-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s1);
+  margin-bottom: var(--s2);
+  flex-wrap: wrap;
+}
+
+.hl52-title-row {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+  font-size: var(--text-body);
+  font-weight: 600;
+  color: var(--text);
+}
+
+.vol-movers-controls {
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+  flex-wrap: wrap;
+}
+
+.segmented-toggle {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  background: var(--surface);
+}
+
+.seg-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  font-size: var(--text-meta);
+  font-weight: 500;
+  color: var(--text-muted);
+  background: transparent;
+  border: none;
+  cursor: pointer;
+}
+
+.seg-btn + .seg-btn {
+  border-left: 1px solid var(--border);
+}
+
+.seg-btn:hover {
+  color: var(--text);
+}
+
+.seg-btn.active {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.ann-badge-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 2px 6px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--accent);
+  font-size: var(--text-meta);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.ann-badge-btn:hover {
+  border-color: var(--accent);
+}
+
+.ann-filters-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+  flex-wrap: wrap;
+}
+
+.ann-select {
+  width: auto;
+  height: 36px;
+  padding: 0 10px;
+}
+
+.announcements-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ann-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 12px var(--s2);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ann-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--s2);
+  flex-wrap: wrap;
+}
+
+.ann-card-company {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ann-symbol-btn {
+  font-size: var(--text-body);
+  font-weight: 600;
+  color: var(--text);
+  background: transparent;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+}
+
+.ann-symbol-btn:hover {
+  color: var(--accent);
+}
+
+.ann-card-tags {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.ann-subject {
+  font-size: var(--text-body);
+  line-height: 1.45;
+  color: var(--text);
+  word-break: break-word;
+}
+
+.ann-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2);
+  flex-wrap: wrap;
+  font-size: var(--text-meta);
+  color: var(--text-muted);
+}
+
+.ann-filing-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--accent);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.ann-filing-link:hover {
+  text-decoration: underline;
+}
+
+.pill-warn {
+  border-color: var(--warn);
+  color: var(--warn);
+}
+
 
