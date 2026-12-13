@@ -228,6 +228,46 @@
     } catch (e) {}
   }
 
+  const STORAGE_KEY_PORTFOLIO_LAST_EXPORT = 'marketedge_portfolio_last_export';
+  const STORAGE_KEY_NOTES_LAST_EXPORT = 'marketedge_notes_last_export';
+
+  function getLastBackupIso(storageKey) {
+    try {
+      return localStorage.getItem(storageKey) || '';
+    } catch (e) {
+      return '';
+    }
+  }
+
+  function recordLastBackup(storageKeys, iso = new Date().toISOString()) {
+    try {
+      storageKeys.forEach((k) => localStorage.setItem(k, iso));
+    } catch (e) {}
+    updateBackupStatusIndicators();
+  }
+
+  function formatBackupStatus(iso) {
+    if (!iso) return 'Not backed up yet';
+    const dt = new Date(iso);
+    if (Number.isNaN(dt.getTime())) return 'Not backed up yet';
+    const datePart = dt.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+    const timePart = dt.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false });
+    return `Last backup: ${datePart}, ${timePart}`;
+  }
+
+  function updateBackupStatusIndicators() {
+    const notesEl = document.getElementById('notes-backup-status');
+    if (notesEl) {
+      const iso = getLastBackupIso(STORAGE_KEY_NOTES_LAST_EXPORT);
+      notesEl.textContent = formatBackupStatus(iso);
+    }
+    const pfEl = document.getElementById('portfolio-backup-status');
+    if (pfEl) {
+      const iso = getLastBackupIso(STORAGE_KEY_PORTFOLIO_LAST_EXPORT);
+      pfEl.textContent = formatBackupStatus(iso);
+    }
+  }
+
   function getHolding(symbol) {
     const sym = String(symbol || '').trim().toUpperCase();
     return state.portfolio.find((h) => h.symbol === sym) || null;
@@ -439,6 +479,21 @@
     });
     document.addEventListener('focusout', (e) => {
       if (e.target.closest('[data-tip]')) hideTip();
+    });
+    document.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-tip][role="button"]');
+      if (btn) {
+        e.stopPropagation();
+        if (activeTarget === btn && popover.classList.contains('visible')) {
+          hideTip();
+        } else {
+          showTip(btn);
+        }
+        return;
+      }
+      if (activeTarget && !e.target.closest('[data-tip]') && !e.target.closest('#tip-popover')) {
+        hideTip();
+      }
     });
     window.addEventListener('scroll', hideTip, true);
   }
@@ -1722,14 +1777,24 @@
       : 'Prior period: missing';
 
     if (suppressed) {
-      const tipText = reason || (rawPct != null ? `${label} (${rawPct > 0 ? '+' : ''}${rawPct}%) flagged for verification` : `${label} requires verification`);
+      let baseReason = reason;
+      if (!baseReason) {
+        baseReason = rawPct != null && Number.isFinite(Number(rawPct))
+          ? `${label} calculated at ${Number(rawPct) > 0 ? '+' : ''}${Number(rawPct).toFixed(1)}% (outside -60% to +100% display band)`
+          : `${label} could not be verified from matched prior-period filings`;
+      } else if (rawPct != null && Number.isFinite(Number(rawPct)) && !baseReason.includes('%')) {
+        baseReason = `${baseReason} (calculated ${Number(rawPct) > 0 ? '+' : ''}${Number(rawPct).toFixed(1)}%)`;
+      }
+      const tipText = /exchange filing|double-check/i.test(baseReason)
+        ? baseReason
+        : `${baseReason} — double-check against exchange filing.`;
       return `
         <div class="result-growth-block">
           <div class="result-growth-row">
             <span class="result-growth-label">${esc(periodTag)}</span>
             <span class="verify-inline">
               <span class="muted">n/a, verify</span>
-              <span class="pill pill-warn pill-compact" data-tip="${esc(tipText)}">${iconSvg('alert-triangle', 'ic-sm')}<span>Verify figure</span></span>
+              <span class="pill pill-warn pill-compact" tabindex="0" role="button" data-tip="${esc(tipText)}" aria-label="${esc(tipText)}">${iconSvg('alert-triangle', 'ic-sm')}<span>Verify figure</span></span>
             </span>
           </div>
           <div class="result-prior-line">${esc(priorLine)}</div>
@@ -1885,7 +1950,14 @@
 
     const filtered = all.filter((r) => {
       if (cap !== 'all' && r.cap !== cap) return false;
-      if (verd !== 'all' && r.verdict !== verd) return false;
+      if (verd !== 'all') {
+        const isGrowthBasis = r.verdictBasis === 'growth';
+        if (verd === 'BEAT' && !(r.verdict === 'BEAT' && !isGrowthBasis)) return false;
+        if (verd === 'MISS' && !(r.verdict === 'MISS' && !isGrowthBasis)) return false;
+        if (verd === 'STRONG_GROWTH' && !(r.verdict === 'BEAT' && isGrowthBasis)) return false;
+        if (verd === 'DECLINE' && !(r.verdict === 'MISS' && isGrowthBasis)) return false;
+        if (verd === 'IN_LINE' && r.verdict !== 'IN_LINE') return false;
+      }
       if (q && !`${r.symbol} ${r.name || ''} ${r.sector || ''}`.toLowerCase().includes(q)) return false;
       return true;
     });
@@ -1918,7 +1990,7 @@
 
           ${staleFlags.length ? `
             <div style="display:flex;flex-wrap:wrap;gap:6px;">
-              ${staleFlags.map((f) => `<span class="pill pill-warn" data-tip="${esc(f)}">${iconSvg('alert-triangle', 'ic-sm')}<span>Verify figure</span></span>`).join('')}
+              ${staleFlags.map((f) => `<span class="pill pill-warn" tabindex="0" role="button" data-tip="${esc(f)}" aria-label="${esc(f)}">${iconSvg('alert-triangle', 'ic-sm')}<span>Verify figure</span></span>`).join('')}
             </div>
           ` : ''}
 
@@ -1989,6 +2061,7 @@
   }
 
   function renderNotesView() {
+    updateBackupStatusIndicators();
     const list = document.getElementById('notes-list');
     if (!list) return;
     if (state.notes.length === 0) {
@@ -2032,8 +2105,9 @@
   }
 
   function exportNotesJson() {
+    const exportedAt = new Date().toISOString();
     const payload = {
-      exportedAt: new Date().toISOString(),
+      exportedAt,
       watchlist: state.watchlist,
       portfolio: state.portfolio,
       notes: state.notes
@@ -2041,8 +2115,9 @@
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = `marketedge-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `marketedge-backup-${exportedAt.slice(0, 10)}.json`;
     a.click();
+    recordLastBackup([STORAGE_KEY_NOTES_LAST_EXPORT, STORAGE_KEY_PORTFOLIO_LAST_EXPORT], exportedAt);
     showToast('Exported portfolio, notes, and watchlist backup');
   }
 
@@ -2327,6 +2402,15 @@
   }
 
   function renderPortfolioView() {
+    updateBackupStatusIndicators();
+    const disclaimerEl = document.getElementById('portfolio-disclaimer-text');
+    const hasLiveWorker = Boolean(resolveWorkerBaseUrl());
+    if (disclaimerEl) {
+      disclaimerEl.textContent = hasLiveWorker
+        ? 'Holdings are stored locally in your browser. Valuations use the latest NSE EOD snapshot, with delayed live quotes during market hours (9:15–15:30 IST).'
+        : 'Holdings are stored locally in your browser. Valuations and PnL use the latest verified NSE end-of-day (EOD) snapshot.';
+    }
+
     const tbody = document.getElementById('portfolio-tbody');
     const cardsEl = document.getElementById('portfolio-cards');
     const allocCard = document.getElementById('portfolio-alloc-card');
@@ -2334,7 +2418,7 @@
 
     const totals = computePortfolioTotals();
 
-    // Update 4 live KPI cards
+    // Update 4 KPI cards
     const setEl = (id, text, cls) => {
       const el = document.getElementById(id);
       if (!el) return;
@@ -2342,10 +2426,11 @@
       if (cls !== undefined) el.className = cls;
     };
 
+    const eodSessionLabel = state.pulse?.meta?.sessionDate ? `EOD · ${fmtDateShort(state.pulse.meta.sessionDate)}` : 'End of day';
     setEl('pf-kpi-invested', fmtPrice(totals.totalInvested));
     setEl('pf-kpi-count', `${totals.rows.length} ${totals.rows.length === 1 ? 'holding' : 'holdings'}`);
     setEl('pf-kpi-current', fmtPrice(totals.totalCurrent));
-    setEl('pf-kpi-mode', state.liveAsOfIST ? `Live · ${state.liveAsOfIST}` : 'End of day');
+    setEl('pf-kpi-mode', state.liveAsOfIST ? `Live · ${state.liveAsOfIST}` : eodSessionLabel);
 
     const pnlCls = totals.totalPnl > 0 ? 'up' : totals.totalPnl < 0 ? 'down' : 'muted';
     const dayCls = totals.totalDayPnl > 0 ? 'up' : totals.totalDayPnl < 0 ? 'down' : 'muted';
@@ -2395,7 +2480,7 @@
       const emptyHtml = `
         <div style="padding:32px;text-align:center;">
           <div style="font-weight:600;margin-bottom:4px;">No holdings added yet</div>
-          <div class="muted" style="font-size:12px;">Enter an NSE stock symbol, quantity, and buy price above to track live PnL and link directly to the research terminal.</div>
+          <div class="muted" style="font-size:12px;">Enter an NSE stock symbol, quantity, and buy price above to track valuation &amp; PnL and link directly to the research terminal.</div>
         </div>
       `;
       tbody.innerHTML = `<tr><td colspan="10">${emptyHtml}</td></tr>`;
@@ -2498,6 +2583,7 @@
     a.href = URL.createObjectURL(blob);
     a.download = `marketedge-portfolio-${state.pulse?.meta?.sessionDate || 'eod'}.csv`;
     a.click();
+    recordLastBackup([STORAGE_KEY_PORTFOLIO_LAST_EXPORT]);
     showToast(`Exported ${totals.rows.length} holding(s) to CSV`);
   }
 
@@ -2856,7 +2942,7 @@
           </div>
           ${((Array.isArray(linkedResult.dataFlags) ? linkedResult.dataFlags : []).filter((f) => /Older filing/i.test(f))).length ? `
             <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px;">
-              ${linkedResult.dataFlags.filter((f) => /Older filing/i.test(f)).map((f) => `<span class="pill pill-warn" data-tip="${esc(f)}">${iconSvg('alert-triangle', 'ic-sm')}<span>Verify figure</span></span>`).join('')}
+              ${linkedResult.dataFlags.filter((f) => /Older filing/i.test(f)).map((f) => `<span class="pill pill-warn" tabindex="0" role="button" data-tip="${esc(f)}" aria-label="${esc(f)}">${iconSvg('alert-triangle', 'ic-sm')}<span>Verify figure</span></span>`).join('')}
             </div>
           ` : ''}
           ${linkedResult.conclusion ? `<p style="font-size:12px;color:var(--text-muted);margin-bottom:12px;">${esc(linkedResult.conclusion)}</p>` : ''}

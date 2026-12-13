@@ -555,9 +555,12 @@
             </div>
           </div>
 
-          <div class="disclaimer-bar">
-            <span class="ic" data-icon="alert-triangle"></span>
-            <span>Browser-only storage: notes and watchlist pins stay on this device only. Export JSON regularly to keep a backup.</span>
+          <div class="disclaimer-bar" style="justify-content:space-between;flex-wrap:wrap;">
+            <div style="display:flex;align-items:center;gap:8px;min-width:0;flex:1;">
+              <span class="ic" data-icon="alert-triangle"></span>
+              <span>Browser-only storage: notes and watchlist pins stay on this device only. Export JSON regularly to keep a backup.</span>
+            </div>
+            <span id="notes-backup-status" class="num" style="white-space:nowrap;font-weight:500;">Not backed up yet</span>
           </div>
 
           <div class="notes-layout">
@@ -597,7 +600,7 @@
           <div class="section-head">
             <div>
               <h1 class="section-title">Portfolio</h1>
-              <div class="section-sub" id="portfolio-subtitle">Track holdings, live PnL, and open any position in the research terminal</div>
+              <div class="section-sub" id="portfolio-subtitle">Track holdings, valuation &amp; PnL, and open any position in the research terminal</div>
             </div>
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
               <button type="button" class="btn btn-sm" id="btn-export-portfolio-csv">
@@ -616,9 +619,12 @@
             </div>
           </div>
 
-          <div class="disclaimer-bar">
-            <span class="ic" data-icon="alert-triangle"></span>
-            <span>Holdings are stored locally in your browser. During market hours (9:15–15:30 IST), PnL updates automatically with delayed live prices.</span>
+          <div class="disclaimer-bar" style="justify-content:space-between;flex-wrap:wrap;">
+            <div style="display:flex;align-items:center;gap:8px;min-width:0;flex:1;">
+              <span class="ic" data-icon="alert-triangle"></span>
+              <span id="portfolio-disclaimer-text">Holdings are stored locally in your browser. Valuations and PnL use the latest verified NSE end-of-day (EOD) snapshot.</span>
+            </div>
+            <span id="portfolio-backup-status" class="num" style="white-space:nowrap;font-weight:500;">Not backed up yet</span>
           </div>
 
           <!-- Portfolio Live Summary Strip -->
