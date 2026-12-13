@@ -1620,6 +1620,211 @@
   /* ==========================================================================
      10. QUARTERLY RESULTS, EARNINGS CALENDAR & MY NOTES
      ========================================================================== */
+  const GROWTH_VERIFY_MAX_PCT = 100;
+  const GROWTH_VERIFY_MIN_PCT = -60;
+
+  function evaluateQuarterlyGrowthCell({
+    metricLabel,
+    periodTag,
+    pct,
+    rawPct,
+    currentVal,
+    prevVal,
+    prevDate,
+    currentBasis,
+    prevBasis,
+    explicitVerify,
+    explicitReason,
+    formatPrior
+  }) {
+    const label = `${metricLabel} ${periodTag}`;
+    const isKnownBasis = currentBasis === 'Consolidated' || currentBasis === 'Standalone';
+    let suppressed = Boolean(explicitVerify);
+    let reason = explicitReason || '';
+
+    if (!suppressed && (currentVal == null || !Number.isFinite(Number(currentVal)))) {
+      suppressed = true;
+      reason = `${label}: current-period figure missing`;
+    } else if (!suppressed && !isKnownBasis) {
+      suppressed = true;
+      reason = `${label}: Standalone/Consolidated basis unverified`;
+    } else if (!suppressed && (!prevBasis || prevBasis !== currentBasis)) {
+      suppressed = true;
+      reason = `${label}: basis mismatch (current ${currentBasis} vs prior ${prevBasis || 'missing'})`;
+    } else if (!suppressed && (prevVal == null || !Number.isFinite(Number(prevVal)) || !prevDate)) {
+      suppressed = true;
+      reason = `${label}: matched prior-period value missing`;
+    } else if (!suppressed && Number(prevVal) <= 0) {
+      suppressed = true;
+      reason = `${label}: prior-period base on ${fmtDateShort(prevDate)} is zero or negative`;
+    } else if (!suppressed && (pct == null || !Number.isFinite(Number(pct)))) {
+      suppressed = true;
+      reason = `${label}: growth unavailable`;
+    } else if (!suppressed && Number(pct) > GROWTH_VERIFY_MAX_PCT) {
+      suppressed = true;
+      reason = `${label} (+${Number(pct).toFixed(1)}%) exceeds +${GROWTH_VERIFY_MAX_PCT}% threshold`;
+    } else if (!suppressed && Number(pct) < GROWTH_VERIFY_MIN_PCT) {
+      suppressed = true;
+      reason = `${label} (${Number(pct).toFixed(1)}%) is below ${GROWTH_VERIFY_MIN_PCT}% threshold`;
+    }
+
+    const priorLine = (prevVal != null && prevDate)
+      ? `Prior: ${formatPrior(prevVal)} (${fmtDateShort(prevDate)}${prevBasis && prevBasis !== currentBasis ? ` · ${prevBasis}` : ''})`
+      : 'Prior period: missing';
+
+    if (suppressed) {
+      const tipText = reason || (rawPct != null ? `${label} (${rawPct > 0 ? '+' : ''}${rawPct}%) flagged for verification` : `${label} requires verification`);
+      return `
+        <div class="result-growth-block">
+          <div class="result-growth-row">
+            <span class="result-growth-label">${esc(periodTag)}</span>
+            <span class="verify-inline">
+              <span class="muted">n/a, verify</span>
+              <span class="pill pill-warn pill-compact" data-tip="${esc(tipText)}">${iconSvg('alert-triangle', 'ic-sm')}<span>Verify figure</span></span>
+            </span>
+          </div>
+          <div class="result-prior-line">${esc(priorLine)}</div>
+        </div>
+      `;
+    }
+
+    const numPct = Number(pct);
+    const dirCls = numPct >= 0 ? 'up' : 'down';
+    const arrow = numPct >= 0 ? '▲ +' : '▼ ';
+    return `
+      <div class="result-growth-block">
+        <div class="result-growth-row">
+          <span class="result-growth-label">${esc(periodTag)}</span>
+          <span class="${dirCls}" style="font-weight:500;">${arrow}${numPct.toFixed(1)}%</span>
+        </div>
+        <div class="result-prior-line">${esc(priorLine)}</div>
+      </div>
+    `;
+  }
+
+  function renderResultBasisPill(r) {
+    const basis = r?.basis;
+    if (basis === 'Consolidated' || basis === 'Standalone') {
+      return `<span class="pill">${esc(basis)}</span>`;
+    }
+    return `<span class="pill pill-warn" data-tip="Standalone/Consolidated filing basis could not be confirmed">${iconSvg('alert-triangle', 'ic-sm')}<span>Verify basis</span></span>`;
+  }
+
+  function renderQuarterlyKpiBlock(r) {
+    const fmtPriorCr = (v) => `₹${Math.round(Number(v)).toLocaleString('en-IN')} Cr`;
+    const fmtPriorEps = (v) => `₹${Number(v).toFixed(2)}`;
+
+    const revYoyHtml = evaluateQuarterlyGrowthCell({
+      metricLabel: 'Revenue',
+      periodTag: 'YoY',
+      pct: r.revYoyPct,
+      rawPct: r.revYoyRawPct,
+      currentVal: r.revCr,
+      prevVal: r.revYoyPrevCr,
+      prevDate: r.revYoyPrevDate,
+      currentBasis: r.basis,
+      prevBasis: r.revYoyPrevBasis,
+      explicitVerify: r.revYoyVerify,
+      explicitReason: r.revYoyVerifyReason,
+      formatPrior: fmtPriorCr
+    });
+    const revQoqHtml = evaluateQuarterlyGrowthCell({
+      metricLabel: 'Revenue',
+      periodTag: 'QoQ',
+      pct: r.revQoqPct,
+      rawPct: r.revQoqRawPct,
+      currentVal: r.revCr,
+      prevVal: r.revQoqPrevCr,
+      prevDate: r.revQoqPrevDate,
+      currentBasis: r.basis,
+      prevBasis: r.revQoqPrevBasis,
+      explicitVerify: r.revQoqVerify,
+      explicitReason: r.revQoqVerifyReason,
+      formatPrior: fmtPriorCr
+    });
+
+    const patYoyHtml = evaluateQuarterlyGrowthCell({
+      metricLabel: 'Net profit',
+      periodTag: 'YoY',
+      pct: r.patYoyPct,
+      rawPct: r.patYoyRawPct,
+      currentVal: r.patCr,
+      prevVal: r.patYoyPrevCr,
+      prevDate: r.patYoyPrevDate,
+      currentBasis: r.basis,
+      prevBasis: r.patYoyPrevBasis,
+      explicitVerify: r.patYoyVerify,
+      explicitReason: r.patYoyVerifyReason,
+      formatPrior: fmtPriorCr
+    });
+    const patQoqHtml = evaluateQuarterlyGrowthCell({
+      metricLabel: 'Net profit',
+      periodTag: 'QoQ',
+      pct: r.patQoqPct,
+      rawPct: r.patQoqRawPct,
+      currentVal: r.patCr,
+      prevVal: r.patQoqPrevCr,
+      prevDate: r.patQoqPrevDate,
+      currentBasis: r.basis,
+      prevBasis: r.patQoqPrevBasis,
+      explicitVerify: r.patQoqVerify,
+      explicitReason: r.patQoqVerifyReason,
+      formatPrior: fmtPriorCr
+    });
+
+    const epsYoyHtml = evaluateQuarterlyGrowthCell({
+      metricLabel: 'EPS',
+      periodTag: 'YoY',
+      pct: r.epsYoyPct,
+      rawPct: r.epsYoyRawPct,
+      currentVal: r.epsActual,
+      prevVal: r.epsYoyPrev,
+      prevDate: r.epsYoyPrevDate,
+      currentBasis: r.basis,
+      prevBasis: r.epsYoyPrevBasis,
+      explicitVerify: r.epsYoyVerify,
+      explicitReason: r.epsYoyVerifyReason,
+      formatPrior: fmtPriorEps
+    });
+    const epsQoqHtml = evaluateQuarterlyGrowthCell({
+      metricLabel: 'EPS',
+      periodTag: 'QoQ',
+      pct: r.epsQoqPct,
+      rawPct: r.epsQoqRawPct,
+      currentVal: r.epsActual,
+      prevVal: r.epsQoqPrev,
+      prevDate: r.epsQoqPrevDate,
+      currentBasis: r.basis,
+      prevBasis: r.epsQoqPrevBasis,
+      explicitVerify: r.epsQoqVerify,
+      explicitReason: r.epsQoqVerifyReason,
+      formatPrior: fmtPriorEps
+    });
+
+    return `
+      <div class="result-kpi-row num">
+        <div class="result-kpi-col">
+          <div class="muted" style="font-size:12px;">Revenue</div>
+          <div class="result-kpi-val">${esc(r.revDisplay || fmtCr(r.revCr))}</div>
+          ${revYoyHtml}
+          ${revQoqHtml}
+        </div>
+        <div class="result-kpi-col">
+          <div class="muted" style="font-size:12px;">Net profit</div>
+          <div class="result-kpi-val">${esc(r.patDisplay || fmtCr(r.patCr))}</div>
+          ${patYoyHtml}
+          ${patQoqHtml}
+        </div>
+        <div class="result-kpi-col">
+          <div class="muted" style="font-size:12px;">EPS${r.epsEstimate != null ? ` · Est ₹${fmtNum(r.epsEstimate, 2)}` : ''}</div>
+          <div class="result-kpi-val">${r.epsActual != null ? '₹' + fmtNum(r.epsActual, 2) : '—'}</div>
+          ${epsYoyHtml}
+          ${epsQoqHtml}
+        </div>
+      </div>
+    `;
+  }
+
   function renderResultsView() {
     const grid = document.getElementById('results-grid');
     const sub = document.getElementById('results-subtitle');
@@ -1646,43 +1851,26 @@
     grid.innerHTML = filtered.map((r) => {
       const verdictText = r.verdictLabel || r.verdict || 'Reported';
       const news = Array.isArray(r.relatedCoverage) ? r.relatedCoverage : (Array.isArray(r.managementHighlights) ? r.managementHighlights : []);
-      const flags = Array.isArray(r.dataFlags) ? r.dataFlags : [];
+      const staleFlags = (Array.isArray(r.dataFlags) ? r.dataFlags : []).filter((f) => /Older filing/i.test(f));
       return `
         <article class="result-card">
-          <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px;">
+          <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px;flex-wrap:wrap;">
             <div style="min-width:0;">
               <button type="button" class="stock-link" data-open-stock="${esc(r.symbol)}">
                 <span>${esc(r.symbol)}</span>
                 <span class="pill">${esc(r.cap || 'Equity')}</span>
+                ${renderResultBasisPill(r)}
               </button>
               <div class="muted" style="font-size:12px;">${esc(r.name)} · Quarter ended ${esc(fmtDateShort(r.periodEnd))}</div>
             </div>
             <span class="pill">${esc(verdictText)}</span>
           </div>
 
-          <div class="result-kpi-row num">
-            <div>
-              <div class="muted" style="font-size:12px;">Revenue</div>
-              <div style="font-weight:600;">${esc(r.revDisplay || fmtCr(r.revCr))}</div>
-              <div style="font-size:12px;" class="${r.revYoyPct == null ? 'muted' : r.revYoyPct >= 0 ? 'up' : 'down'}">${fmtSigned(r.revYoyPct, 1, '%')} YoY</div>
-            </div>
-            <div>
-              <div class="muted" style="font-size:12px;">Net profit</div>
-              <div style="font-weight:600;">${esc(r.patDisplay || fmtCr(r.patCr))}</div>
-              <div style="font-size:12px;" class="${r.patYoyPct == null ? 'muted' : r.patYoyPct >= 0 ? 'up' : 'down'}">${fmtSigned(r.patYoyPct, 1, '%')} YoY</div>
-            </div>
-            <div>
-              <div class="muted" style="font-size:12px;">EPS</div>
-              <div style="font-weight:600;">${r.epsActual != null ? '₹' + fmtNum(r.epsActual, 2) : '—'}</div>
-              <div style="font-size:12px;" class="${r.epsSurprisePct == null ? 'muted' : r.epsSurprisePct >= 0 ? 'up' : 'down'}">
-                ${r.epsSurprisePct != null ? fmtSigned(r.epsSurprisePct, 1, '% vs est') : (r.opMarginPct != null ? 'OpM ' + r.opMarginPct.toFixed(1) + '%' : '—')}
-              </div>
-            </div>
-          </div>
+          ${renderQuarterlyKpiBlock(r)}
 
-          ${flags.length ? `
+          ${staleFlags.length ? `
             <div style="display:flex;flex-wrap:wrap;gap:6px;">
-              ${flags.map((f) => `<span class="pill pill-flag" data-tip="${esc(f)}">${iconSvg('alert-triangle', 'ic-sm')}<span>Verify figure</span></span>`).join('')}
+              ${staleFlags.map((f) => `<span class="pill pill-warn" data-tip="${esc(f)}">${iconSvg('alert-triangle', 'ic-sm')}<span>Verify figure</span></span>`).join('')}
             </div>
           ` : ''}
 
@@ -2602,30 +2790,24 @@
       <!-- Latest Quarterly Result (if covered) -->
       ${linkedResult ? `
         <div class="card">
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px;">
+          <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
             <div>
-              <h3 class="card-title">Latest quarterly results</h3>
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <h3 class="card-title">Latest quarterly results</h3>
+                ${renderResultBasisPill(linkedResult)}
+              </div>
               <div class="muted" style="font-size:12px;">Quarter ended ${esc(fmtDateShort(linkedResult.periodEnd))}</div>
             </div>
             <span class="pill">${esc(linkedResult.verdictLabel || linkedResult.verdict || '')}</span>
           </div>
-          <div class="result-kpi-row num" style="margin-bottom:12px;">
-            <div>
-              <div class="muted" style="font-size:12px;">Revenue</div>
-              <div style="font-weight:600;">${esc(linkedResult.revDisplay || fmtCr(linkedResult.revCr))}</div>
-              <div style="font-size:12px;" class="${linkedResult.revYoyPct == null ? 'muted' : linkedResult.revYoyPct >= 0 ? 'up' : 'down'}">${fmtSigned(linkedResult.revYoyPct, 1, '%')} YoY</div>
-            </div>
-            <div>
-              <div class="muted" style="font-size:12px;">Net profit</div>
-              <div style="font-weight:600;">${esc(linkedResult.patDisplay || fmtCr(linkedResult.patCr))}</div>
-              <div style="font-size:12px;" class="${linkedResult.patYoyPct == null ? 'muted' : linkedResult.patYoyPct >= 0 ? 'up' : 'down'}">${fmtSigned(linkedResult.patYoyPct, 1, '%')} YoY</div>
-            </div>
-            <div>
-              <div class="muted" style="font-size:12px;">EPS</div>
-              <div style="font-weight:600;">${linkedResult.epsActual != null ? '₹' + fmtNum(linkedResult.epsActual, 2) : '—'}</div>
-              <div style="font-size:12px;" class="${linkedResult.epsSurprisePct == null ? 'muted' : linkedResult.epsSurprisePct >= 0 ? 'up' : 'down'}">${linkedResult.epsSurprisePct != null ? fmtSigned(linkedResult.epsSurprisePct, 1, '% vs est') : '—'}</div>
-            </div>
+          <div style="margin-bottom:12px;">
+            ${renderQuarterlyKpiBlock(linkedResult)}
           </div>
+          ${((Array.isArray(linkedResult.dataFlags) ? linkedResult.dataFlags : []).filter((f) => /Older filing/i.test(f))).length ? `
+            <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px;">
+              ${linkedResult.dataFlags.filter((f) => /Older filing/i.test(f)).map((f) => `<span class="pill pill-warn" data-tip="${esc(f)}">${iconSvg('alert-triangle', 'ic-sm')}<span>Verify figure</span></span>`).join('')}
+            </div>
+          ` : ''}
           ${linkedResult.conclusion ? `<p style="font-size:12px;color:var(--text-muted);margin-bottom:12px;">${esc(linkedResult.conclusion)}</p>` : ''}
           ${(linkedResult.relatedCoverage || []).length ? `
             <div class="news-list">

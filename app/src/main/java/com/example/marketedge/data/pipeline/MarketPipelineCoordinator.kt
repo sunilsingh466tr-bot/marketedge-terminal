@@ -303,8 +303,9 @@ Write a crisp, institutional 3-bullet MarketEdge Executive Market Summary (under
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Log.e(TAG, "Auto AI market summary failed", e)
-            _aiMarketSummaryState.value = AiUiState.Error(e.localizedMessage ?: "AI market summary failed.")
+            val detail = geminiRepo.describeError(e, "AI market summary failed.")
+            Log.e(TAG, "Auto AI market summary failed: $detail", e)
+            _aiMarketSummaryState.value = AiUiState.Error(detail)
             null
         }
     }

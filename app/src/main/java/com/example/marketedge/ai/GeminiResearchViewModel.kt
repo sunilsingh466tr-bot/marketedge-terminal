@@ -154,8 +154,8 @@ class GeminiResearchViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.e(TAG, "Gemini chat generation failed", e)
-                val errorMsg = e.localizedMessage ?: "Failed to generate AI research response."
+                val errorMsg = repository.describeError(e, "Failed to generate AI research response.")
+                Log.e(TAG, "Gemini chat generation failed: $errorMsg", e)
                 updateAssistantMessage(assistantPlaceholderId, text = errorMsg, isStreaming = false, isError = true)
                 _chatUiState.value = AiUiState.Error(errorMsg)
             }
@@ -205,8 +205,9 @@ Keep the entire brief under 220 words.
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.e(TAG, "Stock brief failed for $symbol", e)
-                setStockBriefState(symbol, AiUiState.Error(e.localizedMessage ?: "AI brief generation failed."))
+                val errorMsg = repository.describeError(e, "AI brief generation failed.")
+                Log.e(TAG, "Stock brief failed for $symbol: $errorMsg", e)
+                setStockBriefState(symbol, AiUiState.Error(errorMsg))
             }
         }
     }

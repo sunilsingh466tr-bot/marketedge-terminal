@@ -416,10 +416,9 @@ class MarketEdgeViewModel(application: Application) : AndroidViewModel(applicati
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
-                android.util.Log.e("MarketEdgeVM", "Morning briefing AI failed", e)
-                _briefingAiState.value = BriefingAiState.Error(
-                    e.localizedMessage ?: "Unable to fetch AI desk note."
-                )
+                val detail = geminiRepo.describeError(e, "Unable to fetch AI desk note — tap refresh to retry.")
+                android.util.Log.e("MarketEdgeVM", "Morning briefing AI failed: $detail", e)
+                _briefingAiState.value = BriefingAiState.Error(detail)
             }
         }
     }

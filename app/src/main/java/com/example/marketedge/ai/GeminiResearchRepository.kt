@@ -147,19 +147,53 @@ class GeminiResearchRepository {
         createBriefingModel(modelName = FALLBACK_MODEL_NAME, level = ThinkingLevel.MINIMAL)
     }
 
+    private fun hasNonTransientCause(e: Throwable): Boolean {
+        return generateSequence(e) { it.cause }.any { cause ->
+            val msg = cause.message.orEmpty().lowercase()
+            "app check" in msg ||
+                "appcheck" in msg ||
+                "api key" in msg ||
+                "invalid_argument" in msg ||
+                "permission_denied" in msg ||
+                "unauthenticated" in msg ||
+                NON_TRANSIENT_HTTP_STATUS_REGEX.containsMatchIn(msg)
+        }
+    }
+
     private fun isTransientAiFailure(e: Exception): Boolean {
+        if (hasNonTransientCause(e)) {
+            return false
+        }
         if (e is RequestTimeoutException || e is QuotaExceededException) {
             return true
         }
         if (e is ServerException) {
             val message = e.message.orEmpty().lowercase()
-            if ("app check" in message || NON_TRANSIENT_HTTP_STATUS_REGEX.containsMatchIn(message)) {
-                return false
-            }
             return TRANSIENT_HTTP_STATUS_REGEX.containsMatchIn(message) ||
                 TRANSIENT_SERVER_ERROR_PHRASES.any { phrase -> phrase in message }
         }
+        if (e is com.google.firebase.ai.type.UnknownException) {
+            // APIController.generateContentStream wraps transient Ktor/IO/SSE transport failures
+            // in UnknownException("Something unexpected happened.", cause). Fail over to the
+            // lighter fallback model unless the cause chain indicates a 400/401/403/App Check error.
+            return true
+        }
         return false
+    }
+
+    fun describeError(e: Exception, defaultMessage: String): String {
+        val rootCause = generateSequence<Throwable>(e) { it.cause }.lastOrNull()
+        val raw = when {
+            e is com.google.firebase.ai.type.UnknownException && rootCause != null && rootCause !== e ->
+                rootCause.localizedMessage?.takeIf { it.isNotBlank() }
+                    ?: "${rootCause.javaClass.simpleName}: ${e.localizedMessage ?: defaultMessage}"
+            else -> e.localizedMessage?.takeIf { it.isNotBlank() } ?: defaultMessage
+        }
+        return if (raw.equals("Something unexpected happened.", ignoreCase = true)) {
+            defaultMessage
+        } else {
+            raw
+        }
     }
 
     private suspend fun <T> runWithFallback(
@@ -178,9 +212,24 @@ class GeminiResearchRepository {
             if (!isTransientAiFailure(e)) {
                 throw e
             }
-            Log.w(TAG, "Primary model ($PRIMARY_MODEL_NAME) hit transient error; falling back", e)
+            Log.w(TAG, "Primary model ($PRIMARY_MODEL_NAME) hit transient error (${describeError(e, "transport error")}); falling back", e)
         }
-        return withTimeout(FALLBACK_TIMEOUT_MS) { block(fallback, FALLBACK_MODEL_NAME) }
+
+        return try {
+            withTimeout(FALLBACK_TIMEOUT_MS) { block(fallback, FALLBACK_MODEL_NAME) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // One brief retry on transient cold-boot transport/SSE UnknownException before surfacing
+            if (e is com.google.firebase.ai.type.UnknownException && !hasNonTransientCause(e)) {
+                currentCoroutineContext().ensureActive()
+                Log.w(TAG, "Fallback model ($FALLBACK_MODEL_NAME) hit transient UnknownException; retrying once", e)
+                kotlinx.coroutines.delay(900L)
+                withTimeout(FALLBACK_TIMEOUT_MS) { block(fallback, FALLBACK_MODEL_NAME) }
+            } else {
+                throw e
+            }
+        }
     }
 
     /**
@@ -235,7 +284,7 @@ Keep every field crisp, data-backed, institutional, and immediately scannable on
                     buffer.append(delta)
                 }
             }
-            buffer.toString()
+            buffer.toString().trim()
         }
 
         if (jsonText.isBlank()) {
