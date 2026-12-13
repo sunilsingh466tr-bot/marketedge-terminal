@@ -84,7 +84,7 @@
       <div class="sidebar-search">
         <div class="search-field">
           <span class="ic muted" data-icon="search"></span>
-          <input type="text" id="sidebar-search-input" placeholder="Search NSE stocks (e.g. Reliance, TCS)" autocomplete="off" aria-label="Search NSE stocks">
+          <input type="text" id="sidebar-search-input" placeholder="Search NSE (Reliance, TCS)" autocomplete="off" aria-label="Search NSE stocks">
           <button type="button" class="icon-btn" id="sidebar-search-clear" style="display:none;width:24px;height:24px;" aria-label="Clear search">
             <span class="ic ic-sm" data-icon="x"></span>
           </button>
@@ -93,11 +93,14 @@
 
       <div class="sidebar-header">
         <span id="sidebar-list-label">Watchlist</span>
-        <span class="num" id="sidebar-list-count">8 stocks</span>
+        <span class="num" id="sidebar-list-count">Loading…</span>
       </div>
 
       <div class="watchlist-scroll" id="watchlist-container">
-        <div style="padding:16px;display:flex;flex-direction:column;gap:12px;">
+        <div class="watch-skel-list">
+          <div class="skel skel-line"></div>
+          <div class="skel skel-line"></div>
+          <div class="skel skel-line"></div>
           <div class="skel skel-line"></div>
           <div class="skel skel-line"></div>
           <div class="skel skel-line"></div>

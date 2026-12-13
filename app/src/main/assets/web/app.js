@@ -122,6 +122,7 @@
     view: 'pulse',
     pulse: null,
     stocks: [],
+    stocksLoaded: false,
     stockBySymbol: new Map(),
     results: null,
     resultBySymbol: new Map(),
@@ -445,88 +446,123 @@
   /* ==========================================================================
      5. PROGRESSIVE STATIC DATA LOADER & LIVE QUOTE POLLER
      ========================================================================== */
+  const inflightJsonFetches = new Map();
+  let inflightLoadAllPromise = null;
+
   async function fetchJson(relativePath, bypassCache = false) {
+    const cacheKey = `${relativePath}|${bypassCache ? 'fresh' : 'default'}`;
+    if (inflightJsonFetches.has(cacheKey)) {
+      return inflightJsonFetches.get(cacheKey);
+    }
     const url = bypassCache ? `${relativePath}?t=${Date.now()}` : relativePath;
-    const res = await fetch(url, { cache: bypassCache ? 'no-store' : 'default' });
-    if (!res.ok) throw new Error(`HTTP ${res.status} for ${relativePath}`);
-    return res.json();
+    const req = fetch(url, { cache: bypassCache ? 'no-store' : 'default' })
+      .then((res) => {
+        if (!res.ok) throw new Error(`HTTP ${res.status} for ${relativePath}`);
+        return res.json();
+      })
+      .finally(() => {
+        inflightJsonFetches.delete(cacheKey);
+      });
+    inflightJsonFetches.set(cacheKey, req);
+    return req;
   }
 
   async function loadAllData(forceReload = false) {
-    let pulseData = null;
-    let fallbackMarket = null;
+    if (inflightLoadAllPromise) {
+      return inflightLoadAllPromise;
+    }
 
-    try {
-      pulseData = await fetchJson('data/pulse.json', forceReload);
-    } catch (e) {
-      // Fallback to monolithic market.json if split pulse.json is unavailable
+    inflightLoadAllPromise = (async () => {
+      let pulseData = null;
+      let fallbackMarket = null;
+
+      // Kick off pulse, screener, and results once in parallel (single fetch each, zero waterfall)
+      const pulsePromise = fetchJson('data/pulse.json', forceReload);
+      const screenerPromise = fetchJson('data/screener.json', forceReload);
+      const resultsPromise = fetchJson('data/results.json', forceReload);
+      // Prevent unhandled rejection if pulse fails and falls back to monolithic market.json
+      screenerPromise.catch(() => {});
+      resultsPromise.catch(() => {});
+
       try {
-        fallbackMarket = await fetchJson('data/market.json', forceReload);
-        pulseData = {
-          meta: fallbackMarket.meta,
-          indices: fallbackMarket.indices,
-          fiiDii: fallbackMarket.fiiDii,
-          breadth: fallbackMarket.breadth,
-          bullets: fallbackMarket.bullets
-        };
-      } catch (err2) {
-        renderUnavailableBanner(err2.message);
-        return;
-      }
-    }
-
-    state.pulse = pulseData;
-    renderFreshnessBar();
-    renderTopbarTickers();
-    renderHomepagePulse();
-
-    // Stage 2: Load screener.json and results.json in parallel
-    const [screenerRes, resultsRes] = await Promise.allSettled([
-      fallbackMarket ? Promise.resolve({ stocks: fallbackMarket.stocks, meta: fallbackMarket.meta }) : fetchJson('data/screener.json', forceReload),
-      fallbackMarket ? Promise.resolve({ results: fallbackMarket.results, earningsRadar: fallbackMarket.earningsRadar }) : fetchJson('data/results.json', forceReload)
-    ]);
-
-    if (screenerRes.status === 'fulfilled' && Array.isArray(screenerRes.value?.stocks)) {
-      state.stocks = screenerRes.value.stocks;
-      state.stockBySymbol.clear();
-      for (const s of state.stocks) {
-        state.stockBySymbol.set(s.symbol, s);
-      }
-      populateSectorFilterList();
-      renderFreshnessBar();
-      renderWatchlist();
-      renderBreadthDmaStats();
-      renderSectorChips();
-      renderRsLeaders();
-      renderMorningBriefing();
-      renderScreener();
-      renderPortfolioView();
-      renderNotesView();
-    }
-
-    if (resultsRes.status === 'fulfilled' && resultsRes.value) {
-      state.results = resultsRes.value.results || { items: [] };
-      state.resultBySymbol.clear();
-      for (const r of (state.results.items || [])) {
-        state.resultBySymbol.set(r.symbol, r);
-      }
-      state.earnings = resultsRes.value.earningsRadar?.items || [];
-      state.earningsBySymbol.clear();
-      for (const e of state.earnings) {
-        if (!state.earningsBySymbol.has(e.symbol)) {
-          state.earningsBySymbol.set(e.symbol, e);
+        pulseData = await pulsePromise;
+      } catch (e) {
+        // Fallback to monolithic market.json if split pulse.json is unavailable
+        try {
+          fallbackMarket = await fetchJson('data/market.json', forceReload);
+          pulseData = {
+            meta: fallbackMarket.meta,
+            indices: fallbackMarket.indices,
+            fiiDii: fallbackMarket.fiiDii,
+            breadth: fallbackMarket.breadth,
+            bullets: fallbackMarket.bullets
+          };
+        } catch (err2) {
+          renderUnavailableBanner(err2.message);
+          return;
         }
       }
-      renderMorningBriefing();
-      renderResultsView();
-      renderEarningsView();
-    }
 
-    // Handle deep link hash (#/stock/SYMBOL) if present
-    handleHashRoute();
+      state.pulse = pulseData;
+      renderFreshnessBar();
+      renderTopbarTickers();
+      renderHomepagePulse();
 
-    // Start intraday delayed live quote polling if market is open or worker configured
-    startLivePolling();
+      const [screenerRes, resultsRes] = await Promise.allSettled([
+        fallbackMarket ? Promise.resolve({ stocks: fallbackMarket.stocks, meta: fallbackMarket.meta }) : screenerPromise,
+        fallbackMarket ? Promise.resolve({ results: fallbackMarket.results, earningsRadar: fallbackMarket.earningsRadar }) : resultsPromise
+      ]);
+
+      if (screenerRes.status === 'fulfilled' && Array.isArray(screenerRes.value?.stocks)) {
+        state.stocks = screenerRes.value.stocks;
+        state.stocksLoaded = true;
+        state.stockBySymbol.clear();
+        for (const s of state.stocks) {
+          state.stockBySymbol.set(s.symbol, s);
+        }
+        populateSectorFilterList();
+        renderFreshnessBar();
+        renderWatchlist();
+        renderBreadthDmaStats();
+        renderSectorChips();
+        renderRsLeaders();
+        renderMorningBriefing();
+        renderScreener();
+        renderPortfolioView();
+        renderNotesView();
+      } else {
+        state.stocksLoaded = true;
+        renderWatchlist();
+      }
+
+      if (resultsRes.status === 'fulfilled' && resultsRes.value) {
+        state.results = resultsRes.value.results || { items: [] };
+        state.resultBySymbol.clear();
+        for (const r of (state.results.items || [])) {
+          state.resultBySymbol.set(r.symbol, r);
+        }
+        state.earnings = resultsRes.value.earningsRadar?.items || [];
+        state.earningsBySymbol.clear();
+        for (const e of state.earnings) {
+          if (!state.earningsBySymbol.has(e.symbol)) {
+            state.earningsBySymbol.set(e.symbol, e);
+          }
+        }
+        renderMorningBriefing();
+        renderResultsView();
+        renderEarningsView();
+      }
+
+      // Handle deep link hash (#/stock/SYMBOL) if present
+      handleHashRoute();
+
+      // Start intraday delayed live quote polling if market is open or worker configured
+      startLivePolling();
+    })().finally(() => {
+      inflightLoadAllPromise = null;
+    });
+
+    return inflightLoadAllPromise;
   }
 
   function renderUnavailableBanner(errMsg) {
@@ -736,6 +772,15 @@
     if (!container) return;
 
     const q = state.sidebarQuery.trim().toLowerCase();
+
+    if (!state.stocksLoaded && !q) {
+      const skelCount = Math.min(Math.max(state.watchlist.length || 6, 4), 10);
+      if (labelEl) labelEl.textContent = 'Watchlist';
+      if (countEl) countEl.textContent = 'Loading…';
+      container.innerHTML = `<div class="watch-skel-list">${'<div class="skel skel-line"></div>'.repeat(skelCount)}</div>`;
+      return;
+    }
+
     let rows = [];
 
     if (q) {
@@ -1517,7 +1562,7 @@
                   <span>${esc(s.symbol)}</span>
                   ${hasFlag ? `<span class="warn" data-tip="${esc(s.dataFlags.join(' '))}">${iconSvg('alert-triangle', 'ic-sm')}</span>` : ''}
                 </div>
-                <div class="muted" style="font-size:12px;max-width:240px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(s.name)} · ${esc(s.cap)}</div>
+                <div class="muted screener-stock-sub">${esc(s.name)} · ${esc(s.cap)}</div>
               </div>
             </div>
           </td>
@@ -4090,13 +4135,19 @@
   /* ==========================================================================
      13. BOOTSTRAP
      ========================================================================== */
+  let hasBooted = false;
+
   function init() {
+    if (hasBooted || window.__marketedgeBooted) return;
+    hasBooted = true;
+    window.__marketedgeBooted = true;
     if (state.debug) document.body.classList.add('debug-mode');
     hydrateIcons(document);
     syncThemeIcon();
     applyWidgetLayout();
     initTooltips();
     bindAllEvents();
+    renderWatchlist();
     renderPortfolioView();
     renderNotesView();
     handleHashRoute();
@@ -4104,7 +4155,7 @@
   }
 
   if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', init);
+    document.addEventListener('DOMContentLoaded', init, { once: true });
   } else {
     init();
   }
