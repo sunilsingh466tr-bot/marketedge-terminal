@@ -40,7 +40,10 @@ jobs:
       - name: Install dependencies
         run: npm ci || npm install
 
-      - name: Build static market data (with verified cache fallback)
+      - name: Lint and test build pipeline
+        run: npm run lint && npm test
+
+      - name: Build static market data (fails on stale trading-day refresh)
         env:
           YAHOO_WORKER_URL: ${{ vars.YAHOO_WORKER_URL }}
           ALLOW_CACHED_FALLBACK: 'true'
